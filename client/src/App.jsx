@@ -1,0 +1,209 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import LoginPage from './pages/auth/LoginPage';
+import RegisterPage from './pages/auth/RegisterPage';
+
+// Citizen Pages
+import CitizenDashboard from './pages/citizen/CitizenDashboard';
+import NewComplaint from './pages/citizen/NewComplaint';
+
+// Dept Admin Pages
+import DeptDashboard from './pages/dept/DeptDashboard';
+import DeptOfficers from './pages/dept/DeptOfficers';
+
+// Officer Pages
+import OfficerDashboard from './pages/officer/OfficerDashboard';
+
+// Super Admin Pages
+import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminDepartments from './pages/admin/AdminDepartments';
+import AdminUsers from './pages/admin/AdminUsers';
+import AdminAnalytics from './pages/admin/AdminAnalytics';
+
+// Shared Pages
+import ComplaintList from './pages/shared/ComplaintList';
+import ComplaintDetail from './pages/shared/ComplaintDetail';
+import ProfilePage from './pages/shared/ProfilePage';
+import GisMapPage from './pages/shared/GisMapPage';
+
+import { ROLE_CONFIG } from './utils/constants';
+
+// Simple Protected Route helper
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const { isAuthenticated, user } = useSelector((s) => s.auth);
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    const defaultRedirect = ROLE_CONFIG[user.role]?.redirectTo || '/login';
+    return <Navigate to={defaultRedirect} replace />;
+  }
+
+  return children;
+};
+
+// Root Redirect helper based on logged in user role
+const RootRedirect = () => {
+  const { isAuthenticated, user } = useSelector((s) => s.auth);
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const redirect = ROLE_CONFIG[user.role]?.redirectTo || '/login';
+  return <Navigate to={redirect} replace />;
+};
+
+export default function App() {
+  return (
+    <Routes>
+      {/* Public Routes */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+
+      {/* Citizen Only Routes */}
+      <Route
+        path="/citizen/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['citizen']}>
+            <CitizenDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/citizen/complaints/new"
+        element={
+          <ProtectedRoute allowedRoles={['citizen']}>
+            <NewComplaint />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/citizen/complaints"
+        element={
+          <ProtectedRoute allowedRoles={['citizen']}>
+            <ComplaintList />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Dept Admin Only Routes */}
+      <Route
+        path="/dept/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['dept_admin']}>
+            <DeptDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dept/complaints"
+        element={
+          <ProtectedRoute allowedRoles={['dept_admin']}>
+            <ComplaintList />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dept/officers"
+        element={
+          <ProtectedRoute allowedRoles={['dept_admin']}>
+            <DeptOfficers />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Officer Only Routes */}
+      <Route
+        path="/officer/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['officer']}>
+            <OfficerDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/officer/complaints"
+        element={
+          <ProtectedRoute allowedRoles={['officer']}>
+            <ComplaintList />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Super Admin Only Routes */}
+      <Route
+        path="/admin/dashboard"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/complaints"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <ComplaintList />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/departments"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <AdminDepartments />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <AdminUsers />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/analytics"
+        element={
+          <ProtectedRoute allowedRoles={['super_admin']}>
+            <AdminAnalytics />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Shared Detail route for all authenticated users */}
+      <Route
+        path="/complaints/:id"
+        element={
+          <ProtectedRoute>
+            <ComplaintDetail />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/gis-map"
+        element={
+          <ProtectedRoute>
+            <GisMapPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Root redirection mapping */}
+      <Route path="/" element={<RootRedirect />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
