@@ -8,7 +8,7 @@ import ImageUploader from '../../components/shared/ImageUploader';
 import MapView from '../../components/shared/MapView';
 import api from '../../services/api';
 import { COMPLAINT_CATEGORIES, SEVERITY_OPTIONS } from '../../utils/constants';
-import { AlertTriangle, MapPin, Search, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, ThumbsUp, UserCheck } from 'lucide-react';
+import { AlertTriangle, MapPin, Search, ArrowRight, ArrowLeft, CheckCircle2, AlertCircle, ThumbsUp, UserCheck, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 
@@ -23,6 +23,9 @@ export default function NewComplaint() {
   const [loadingGps, setLoadingGps] = useState(false);
   const [nearbyComplaints, setNearbyComplaints] = useState([]);
   const [loadingNearby, setLoadingNearby] = useState(false);
+  const [hasCheckedDuplicates, setHasCheckedDuplicates] = useState(false);
+  const [aiAutoFilled, setAiAutoFilled] = useState(false);
+  const [aiLoadingCategory, setAiLoadingCategory] = useState(false);
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
     defaultValues: {
@@ -95,7 +98,6 @@ export default function NewComplaint() {
       }
     } catch (err) {
       console.error('Reverse geocoding failed', err);
-      // Hardcode reasonable fallback mock geo
       setValue('area', 'Connaught Place');
       setValue('city', 'New Delhi');
       setValue('state', 'Delhi');
@@ -110,27 +112,21 @@ export default function NewComplaint() {
     toast.dismiss('geocode');
   };
 
-  // Duplicate Check: Search nearby complaints
-  useEffect(() => {
-    if (gpsLocation && selectedCategory && step === 3) {
-      checkNearbyDuplicates();
-    }
-  }, [gpsLocation, selectedCategory, step]);
-
   const checkNearbyDuplicates = async () => {
+    const title = watch('title');
+    const description = watch('description');
+    
+    if (!title || !description || title.length < 5 || description.length < 10) return;
+
     setLoadingNearby(true);
     try {
-      const { data } = await api.get('/complaints/nearby', {
-        params: {
-          lat: gpsLocation.lat,
-          lng: gpsLocation.lng,
-          category: selectedCategory,
-          radius: 0.5, // 500 meters
-        },
-      });
-      setNearbyComplaints(data.complaints || []);
+      const { data } = await api.post('/ai/check-duplicates', { title, description });
+      const duplicates = data.similarComplaints || [];
+      setNearbyComplaints(duplicates);
+      return duplicates;
     } catch (err) {
-      console.error('Failed to get nearby duplicates', err);
+      console.error('Failed to get semantic duplicates', err);
+      return [];
     } finally {
       setLoadingNearby(false);
     }
@@ -146,15 +142,56 @@ export default function NewComplaint() {
     }
   };
 
-  const handleNextStep = () => {
-    if (step === 1 && images.length === 0) {
-      toast.error('Please upload at least one image of the issue.');
-      return;
+  const handleNextStep = async () => {
+    if (step === 1) {
+      const title = watch('title');
+      const description = watch('description');
+      if (!title || !description) {
+        toast.error('Please provide a title and description.');
+        return;
+      }
+      if (images.length === 0) {
+        toast.error('Please upload at least one image of the issue.');
+        return;
+      }
     }
     if (step === 2) {
       if (!gpsLocation) {
         toast.error('Please pin the location on the map.');
         return;
+      }
+
+      // Auto-fill category when moving to step 3
+      const title = watch('title');
+      const description = watch('description');
+      setAiLoadingCategory(true);
+      const toastId = toast.loading('AI is predicting the best category...', { id: 'ai-fill' });
+      
+      try {
+        const { data } = await api.post('/ai/autofill', { title, description });
+        if (data.success && data.category) {
+          setValue('category', data.category, { shouldValidate: true });
+          await new Promise(resolve => setTimeout(resolve, 300));
+          if (data.subCategory) {
+            setValue('subCategory', data.subCategory, { shouldValidate: true });
+          }
+          setAiAutoFilled(true);
+          toast.success(`AI classified: ${data.category} → ${data.subCategory || ''}`, { id: toastId, duration: 4000 });
+        } else {
+          toast.dismiss(toastId);
+          toast('AI could not classify — please select manually.', { icon: '🤔' });
+        }
+      } catch (err) {
+        toast.dismiss(toastId);
+        console.error('AI autofill failed:', err);
+      } finally {
+        setAiLoadingCategory(false);
+      }
+
+      // Also trigger duplicate check
+      if (!hasCheckedDuplicates) {
+        checkNearbyDuplicates();
+        setHasCheckedDuplicates(true);
       }
     }
     setStep(prev => prev + 1);
@@ -204,23 +241,31 @@ export default function NewComplaint() {
         {/* Step Indicator Header */}
         <div className="flex justify-between items-center bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-4 rounded-2xl">
           {[
-            { label: 'Capture Proof', step: 1 },
+            { label: 'Issue Details', step: 1 },
             { label: 'Set Location', step: 2 },
-            { label: 'Issue Category', step: 3 },
+            { label: 'Classification', step: 3 },
             { label: 'Review & Submit', step: 4 },
           ].map((s) => (
             <div key={s.step} className="flex items-center gap-2">
-              <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${step === s.step ? 'bg-primary-600 text-white shadow-glow' : step > s.step ? 'bg-emerald-500 text-white' : 'bg-slate-100 dark:bg-gray-800 text-slate-400'}`}>
-                {step > s.step ? '✓' : s.step}
+              <span className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all ${
+                step === s.step
+                  ? 'bg-primary-600 text-white shadow-glow ring-4 ring-primary-100 dark:ring-primary-900/40'
+                  : step > s.step
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-slate-100 dark:bg-gray-800 text-slate-400'
+              }`}>
+                {step > s.step ? <CheckCircle2 size={16} /> : s.step}
               </span>
-              <span className={`text-xs font-semibold hidden md:inline ${step === s.step ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400'}`}>{s.label}</span>
+              <span className={`text-xs font-semibold hidden md:inline ${
+                step === s.step ? 'text-primary-600 dark:text-primary-400' : 'text-slate-400'
+              }`}>{s.label}</span>
             </div>
           ))}
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
           <AnimatePresence mode="wait">
-            {/* STEP 1: Upload Images */}
+            {/* STEP 1: Issue Details & Image Upload */}
             {step === 1 && (
               <motion.div
                 key="step1"
@@ -230,10 +275,39 @@ export default function NewComplaint() {
                 className="card p-6 space-y-4"
               >
                 <div className="border-b pb-3 border-slate-100 dark:border-gray-800">
-                  <h3 className="font-display font-bold text-lg text-slate-800 dark:text-white">Step 1: Upload Complaint Images</h3>
-                  <p className="text-xs text-slate-400">Provide clear evidence of the civic issue (e.g. pothole, sewage leakage) to ensure department routing is successful.</p>
+                  <h3 className="font-display font-bold text-lg text-slate-800 dark:text-white">Step 1: Describe the Issue</h3>
+                  <p className="text-xs text-slate-400">Provide details and proof. Our AI will automatically determine the best department for you in Step 3.</p>
                 </div>
-                <ImageUploader files={images} setFiles={setImages} maxFiles={5} />
+                
+                <div>
+                  <label className="form-label">Brief Summary Title</label>
+                  <input
+                    id="newcomp-title"
+                    type="text"
+                    placeholder="e.g. Broken road pothole causing traffic"
+                    className="form-input"
+                    {...register('title', { required: 'Title is required' })}
+                  />
+                  {errors.title && <p className="form-error">{errors.title.message}</p>}
+                </div>
+
+                <div>
+                  <label className="form-label">Detailed Description</label>
+                  <textarea
+                    id="newcomp-description"
+                    rows={4}
+                    placeholder="Please provide full details of the issue. E.g. Near which landmark? How long has it been broken?"
+                    className="form-input"
+                    {...register('description', { required: 'Description is required' })}
+                  />
+                  {errors.description && <p className="form-error">{errors.description.message}</p>}
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 dark:border-gray-800">
+                  <h4 className="form-label mb-2">Upload Complaint Images</h4>
+                  <ImageUploader files={images} setFiles={setImages} maxFiles={5} />
+                </div>
+
                 <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-gray-800">
                   <button type="button" onClick={handleNextStep} className="btn-primary btn-md">
                     Next: Locate Issue <ArrowRight size={16} />
@@ -307,7 +381,7 @@ export default function NewComplaint() {
                     <ArrowLeft size={16} /> Back
                   </button>
                   <button type="button" onClick={handleNextStep} className="btn-primary btn-md">
-                    Next: Issue Details <ArrowRight size={16} />
+                    Next: Issue Category <ArrowRight size={16} />
                   </button>
                 </div>
               </motion.div>
@@ -325,13 +399,30 @@ export default function NewComplaint() {
                 {/* Form fields */}
                 <div className="card p-6 space-y-4 lg:col-span-2">
                   <div className="border-b pb-3 border-slate-100 dark:border-gray-800">
-                    <h3 className="font-display font-bold text-lg text-slate-800 dark:text-white">Step 3: Issue Details</h3>
-                    <p className="text-xs text-slate-400">Describe the problem. We will route it to the appropriate Indian Government department.</p>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display font-bold text-lg text-slate-800 dark:text-white">Step 3: Issue Classification</h3>
+                      <span className="px-2 py-0.5 bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 rounded-full text-xs font-bold flex items-center gap-1">
+                        <Sparkles size={12} /> AI Assisted
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1">Our AI has predicted the best category for you. Please review and adjust if necessary.</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="form-label">Category</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="form-label !mb-0">Category</label>
+                        {aiLoadingCategory && (
+                          <span className="text-[10px] text-primary-500 font-semibold flex items-center gap-1 animate-pulse">
+                            <Sparkles size={10} /> AI analyzing...
+                          </span>
+                        )}
+                        {aiAutoFilled && !aiLoadingCategory && (
+                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/20 px-2 py-0.5 rounded-full">
+                            <Sparkles size={10} /> AI Predicted
+                          </span>
+                        )}
+                      </div>
                       <select
                         id="newcomp-category"
                         className="form-select"
@@ -391,30 +482,6 @@ export default function NewComplaint() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="form-label">Brief Summary Title</label>
-                    <input
-                      id="newcomp-title"
-                      type="text"
-                      placeholder="e.g. Broken road pothole causing traffic"
-                      className="form-input"
-                      {...register('title', { required: 'Title is required' })}
-                    />
-                    {errors.title && <p className="form-error">{errors.title.message}</p>}
-                  </div>
-
-                  <div>
-                    <label className="form-label">Detailed Description</label>
-                    <textarea
-                      id="newcomp-description"
-                      rows={4}
-                      placeholder="Please provide full details of the issue. E.g. Near which landmark? How long has it been broken?"
-                      className="form-input"
-                      {...register('description', { required: 'Description is required' })}
-                    />
-                    {errors.description && <p className="form-error">{errors.description.message}</p>}
-                  </div>
-
                   <div className="flex justify-between pt-4 border-t border-slate-100 dark:border-gray-800">
                     <button type="button" onClick={handlePrevStep} className="btn-secondary btn-md">
                       <ArrowLeft size={16} /> Back
@@ -432,7 +499,7 @@ export default function NewComplaint() {
                       <AlertTriangle className="text-amber-600 mt-0.5 shrink-0" size={18} />
                       <div>
                         <h4 className="font-bold text-slate-800 dark:text-white text-sm">Avoid Duplicate Complaints</h4>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">If neighbors already reported this pothole or leakage, upvote their complaint instead! It increases priority and aggregates support count.</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">If neighbors already reported this issue, upvote their complaint instead! It increases priority and aggregates support count.</p>
                       </div>
                     </div>
                   </div>
@@ -494,7 +561,15 @@ export default function NewComplaint() {
                     <div>
                       <span className="text-xs text-slate-400">Category & Type</span>
                       <p className="font-bold text-slate-800 dark:text-white text-base">
-                        {COMPLAINT_CATEGORIES[watch('category')]?.icon} {watch('category')} — {watch('subCategory')}
+                        {COMPLAINT_CATEGORIES[watch('category')] && (
+                          <span className="inline-flex items-center">
+                            {(() => {
+                              const Icon = COMPLAINT_CATEGORIES[watch('category')].icon;
+                              return <Icon size={16} className="mr-1 inline" />;
+                            })()}
+                          </span>
+                        )}
+                        {watch('category')} — {watch('subCategory')}
                       </p>
                     </div>
                     <div>

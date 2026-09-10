@@ -58,6 +58,8 @@ const complaintSchema = new mongoose.Schema({
 
   citizen: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   department: { type: mongoose.Schema.Types.ObjectId, ref: 'Department' },
+  predictedDepartment: { type: mongoose.Schema.Types.ObjectId, ref: 'Department' },
+  aiSummary: { type: String },
   assignedOfficer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 
   contactPhone: String,

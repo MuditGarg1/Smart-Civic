@@ -20,6 +20,12 @@ const SORT_OPTIONS = [
   { value: 'createdAt:asc', label: 'Oldest First', icon: '📅' },
   { value: 'supportCount:desc', label: 'Most Supported', icon: '🔥' },
 ];
+const LayoutWrapper = ({ role, title, children }) => {
+  if (role === 'citizen') {
+    return <CitizenLayout title={title}>{children}</CitizenLayout>;
+  }
+  return <RoleLayout title={title} role={role}>{children}</RoleLayout>;
+};
 
 export default function ComplaintList() {
   const dispatch = useDispatch();
@@ -70,12 +76,8 @@ export default function ComplaintList() {
 
   const layoutTitle = LAYOUT_MAP[user?.role] || 'Complaints Database';
 
-  const Layout = user?.role === 'citizen'
-    ? ({ children }) => <CitizenLayout title={layoutTitle}>{children}</CitizenLayout>
-    : ({ children }) => <RoleLayout title={layoutTitle} role={user?.role}>{children}</RoleLayout>;
-
   return (
-    <Layout>
+    <LayoutWrapper role={user?.role} title={layoutTitle}>
       <div className="space-y-6">
         {/* Filters and Search panel */}
         <div className="card p-5">
@@ -107,7 +109,7 @@ export default function ComplaintList() {
               >
                 <option value="">All Statuses</option>
                 {Object.entries(STATUS_CONFIG).map(([k, v]) => (
-                  <option key={k} value={k}>{v.icon} {v.label}</option>
+                  <option key={k} value={k}>{v.label}</option>
                 ))}
               </select>
             </div>
@@ -123,7 +125,7 @@ export default function ComplaintList() {
               >
                 <option value="">All Categories</option>
                 {Object.entries(COMPLAINT_CATEGORIES).map(([k, v]) => (
-                  <option key={k} value={k}>{v.icon} {v.label}</option>
+                  <option key={k} value={k}>{v.label}</option>
                 ))}
               </select>
             </div>
@@ -202,8 +204,14 @@ export default function ComplaintList() {
                     <span className="text-xs font-semibold text-slate-400">{c.complaintId}</span>
                     <StatusBadge status={c.status} />
                     <PriorityBadge priority={c.priority} />
-                    <span className="text-xs text-slate-500 font-medium">
-                      {COMPLAINT_CATEGORIES[c.category]?.icon} {c.category}
+                    <span className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                      {COMPLAINT_CATEGORIES[c.category] && (
+                        (() => {
+                          const Icon = COMPLAINT_CATEGORIES[c.category].icon;
+                          return <Icon size={12} />;
+                        })()
+                      )}
+                      {c.category}
                     </span>
                     {c.department && (
                       <span
@@ -270,6 +278,6 @@ export default function ComplaintList() {
           </div>
         )}
       </div>
-    </Layout>
+    </LayoutWrapper>
   );
 }

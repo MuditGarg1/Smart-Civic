@@ -106,29 +106,35 @@ export default function AdminDashboard() {
   return (
     <RoleLayout title="System Administration Hub" role="super_admin">
       <div className="space-y-6">
-        {/* Admin Header */}
-        <div className="p-6 bg-gradient-to-r from-red-600 to-rose-500 rounded-3xl text-white shadow-glow">
-          <h2 className="text-2xl font-display font-bold">System Administration</h2>
-          <p className="text-red-100 text-sm mt-1">
-            Nodal oversight portal — monitor performance across all departments.
-          </p>
+        {/* Admin Header — premium gradient with pattern overlay */}
+        <div className="relative overflow-hidden p-6 bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 rounded-3xl text-white shadow-glow">
+          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23fff' fill-opacity='1'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40'/%3E%3C/g%3E%3C/svg%3E\")" }} />
+          <div className="relative">
+            <h2 className="text-2xl font-display font-bold">System Administration</h2>
+            <p className="text-red-100 text-sm mt-1">
+              Nodal oversight portal — monitor performance across all departments.
+            </p>
+          </div>
         </div>
 
-        {/* Primary Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Primary Stats Grid — glassmorphism cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {primaryCards.map((card, idx) => (
             <motion.div
               key={idx}
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.07 }}
-              className="card p-5 flex items-center justify-between"
+              className="relative overflow-hidden card p-5 hover:shadow-lg transition-shadow"
             >
-              <div>
-                <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">{card.label}</p>
-                <p className="text-3xl font-display font-bold text-slate-800 dark:text-white mt-1">{card.value}</p>
+              <div className={`absolute -top-4 -right-4 w-20 h-20 rounded-full opacity-10 blur-2xl ${card.color.split(' ')[0]}`} />
+              <div className="relative">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center mb-3 ${card.color}`}>
+                  {card.icon}
+                </div>
+                <p className="text-3xl font-display font-bold text-slate-800 dark:text-white">{card.value}</p>
+                <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5">{card.label}</p>
               </div>
-              <div className={`p-3 rounded-2xl ${card.color}`}>{card.icon}</div>
             </motion.div>
           ))}
         </div>

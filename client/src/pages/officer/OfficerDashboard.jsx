@@ -79,54 +79,58 @@ export default function OfficerDashboard() {
   return (
     <RoleLayout title="Field Operations Hub" role="officer">
       <div className="space-y-6">
-        {/* Officer Welcome Header */}
-        <div className="p-6 bg-gradient-to-r from-purple-600 to-indigo-500 rounded-3xl text-white shadow-glow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
+        {/* Officer Welcome Header — premium gradient with pattern overlay */}
+        <div className="relative overflow-hidden p-6 bg-gradient-to-r from-purple-600 via-indigo-600 to-primary-600 rounded-3xl text-white shadow-glow flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23fff' fill-opacity='1'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40'/%3E%3C/g%3E%3C/svg%3E\")" }} />
+          <div className="relative">
             <h2 className="text-2xl font-display font-bold">Duty Agent: {officer?.name}</h2>
             <p className="text-purple-100 text-sm mt-1">
               Employee ID: <strong>{officer?.employeeId || 'OFF-AGENT'}</strong>
               {' | '}Department: <strong>{user?.department?.name || 'Municipal Corp'}</strong>
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="bg-white/10 border border-white/20 p-3 rounded-2xl flex items-center gap-1.5 shrink-0">
+          <div className="relative flex items-center gap-3">
+            <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3 rounded-2xl flex items-center gap-1.5 shrink-0 shadow-lg">
               <Star className="fill-amber-400 text-amber-400" size={18} />
               <span className="font-bold text-sm">{officer?.avgRating?.toFixed(1) || '0.0'} Score</span>
             </div>
           </div>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Stats Grid — glassmorphism cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {statCards.map((card, idx) => (
             <motion.div
               key={idx}
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.08 }}
-              className="card p-5 flex items-center justify-between"
+              className="relative overflow-hidden card p-5 hover:shadow-lg transition-shadow"
             >
-              <div>
-                <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">{card.label}</p>
-                <p className="text-3xl font-display font-bold text-slate-800 dark:text-white mt-1">{card.value}</p>
+              <div className={`absolute -top-4 -right-4 w-20 h-20 rounded-full opacity-10 blur-2xl ${card.color.split(' ')[0]}`} />
+              <div className="relative">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center mb-3 ${card.color}`}>
+                  {card.icon}
+                </div>
+                <p className="text-3xl font-display font-bold text-slate-800 dark:text-white">{card.value}</p>
+                <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5">{card.label}</p>
               </div>
-              <div className={`p-3 rounded-2xl ${card.color}`}>{card.icon}</div>
             </motion.div>
           ))}
         </div>
 
         {/* Average Resolution Time */}
-        <div className="card p-5 flex items-center gap-4">
-          <div className="p-3 rounded-2xl bg-violet-500/10 text-violet-500">
+        <div className="card p-5 flex items-center gap-4 bg-gradient-to-r from-violet-500/5 to-purple-500/5 border border-violet-500/10">
+          <div className="p-3 rounded-2xl bg-violet-500/10 text-violet-500 shadow-inner">
             <Timer size={22} />
           </div>
           <div>
-            <p className="text-xs text-slate-500 font-medium">Average Resolution Time</p>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Average Resolution Time</p>
             <p className="text-2xl font-display font-bold text-slate-800 dark:text-white">{avgResDisplay}</p>
             <p className="text-xs text-slate-400 mt-0.5">from assignment to resolution</p>
           </div>
           {avgResHours !== null && avgResHours <= 48 && (
-            <div className="ml-auto px-3 py-1.5 bg-emerald-100 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-semibold flex items-center gap-1">
+            <div className="ml-auto px-3 py-1.5 bg-emerald-100 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 rounded-xl text-xs font-semibold flex items-center gap-1 shadow-sm">
               <CheckCircle2 size={14} /> On Track
             </div>
           )}

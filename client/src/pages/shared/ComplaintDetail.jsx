@@ -302,9 +302,21 @@ export default function ComplaintDetail() {
           <div className="lg:col-span-2 space-y-6">
             {/* Description card */}
             <div className="card p-6 space-y-4">
+              {complaint.aiSummary && (
+                <div className="mb-6 p-4 bg-primary-50 dark:bg-primary-900/10 border border-primary-200 dark:border-primary-900/30 rounded-xl relative overflow-hidden">
+                  <div className="absolute top-0 right-0 bg-primary-500 text-white text-[10px] px-2 py-0.5 rounded-bl-lg font-bold">AI SUMMARY</div>
+                  <h3 className="font-semibold text-primary-800 dark:text-primary-300 mb-1 flex items-center gap-1.5">
+                    ✨ Auto-Generated Summary
+                  </h3>
+                  <p className="text-sm text-primary-900/80 dark:text-primary-100/80 leading-relaxed">
+                    {complaint.aiSummary}
+                  </p>
+                </div>
+              )}
+
               <div>
-                <h3 className="font-semibold text-slate-800 dark:text-white mb-2">Description</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-gray-800/30 p-4 rounded-xl">
+                <h3 className="font-semibold text-slate-800 dark:text-white mb-2">Original Description</h3>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-gray-800/30 p-4 rounded-xl whitespace-pre-wrap">
                   {complaint.description}
                 </p>
               </div>

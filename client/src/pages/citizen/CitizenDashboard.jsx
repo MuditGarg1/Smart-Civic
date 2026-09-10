@@ -7,7 +7,7 @@ import { StatusBadge, PriorityBadge } from '../../components/shared/Badges';
 import MapView from '../../components/shared/MapView';
 import {
   AlertCircle, ArrowRight, CheckCircle2, Clock, FileText, PlusCircle,
-  ThumbsUp, TrendingUp, Globe, User, Search, ArrowUpDown, Calendar, MapPin, Flame
+  ThumbsUp, TrendingUp, Globe, User, Search, ArrowUpDown, Calendar, MapPin, Flame, Info
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -137,7 +137,7 @@ export default function CitizenDashboard() {
       const result = await dispatch(voteComplaint(complaintId));
       if (voteComplaint.fulfilled.match(result)) {
         const { hasVoted } = result.payload;
-        toast.success(hasVoted ? '👍 Support added!' : 'Support removed');
+        toast.success(hasVoted ? 'Support added!' : 'Support removed');
         // Refresh public feed
         if (activeTab === 'public' || activeTab === 'trending') loadPublic();
       } else {
@@ -194,24 +194,26 @@ export default function CitizenDashboard() {
   return (
     <CitizenLayout title="Citizen Dashboard">
       <div className="space-y-6">
-        {/* Welcome Section */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-6 bg-gradient-to-r from-primary-600 to-civic-500 rounded-3xl text-white shadow-glow">
-          <div>
-            <h2 className="text-2xl font-display font-bold">Namaste, {user?.name}! 🙏</h2>
+        {/* Welcome Section — premium gradient with pattern overlay */}
+        <div className="relative overflow-hidden flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-6 bg-gradient-to-r from-primary-600 via-primary-500 to-civic-500 rounded-3xl text-white shadow-glow">
+          {/* Subtle mesh background */}
+          <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23fff' fill-opacity='1'%3E%3Cpath d='M0 40L40 0H20L0 20M40 40V20L20 40'/%3E%3C/g%3E%3C/svg%3E\")" }} />
+          <div className="relative">
+            <h2 className="text-2xl font-display font-bold">Welcome back, {user?.name}!</h2>
             <p className="text-primary-100 text-sm mt-1">
               Make your city better. Report issues and track them to resolution.
             </p>
           </div>
           <Link
             to="/citizen/complaints/new"
-            className="btn bg-white text-primary-700 hover:bg-slate-50 btn-md shadow-md font-semibold shrink-0"
+            className="relative btn bg-white text-primary-700 hover:bg-slate-50 btn-md shadow-lg font-semibold shrink-0 transition-all hover:scale-105"
           >
             <PlusCircle size={18} /> Report New Issue
           </Link>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Stats Grid — glassmorphism cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {loading ? (
             [...Array(4)].map((_, i) => <StatCardSkeleton key={i} />)
           ) : (
@@ -221,15 +223,17 @@ export default function CitizenDashboard() {
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.08 }}
-                className="card p-5 flex items-center justify-between"
+                className="relative overflow-hidden card p-5 hover:shadow-lg transition-shadow"
               >
-                <div>
-                  <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">{s.label}</p>
-                  <p className="text-3xl font-display font-bold text-slate-800 dark:text-white mt-1">
-                    {s.value}
-                  </p>
+                {/* Glow orb */}
+                <div className={`absolute -top-4 -right-4 w-20 h-20 rounded-full opacity-10 blur-2xl ${s.color.split(' ')[0]}`} />
+                <div className="relative">
+                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center mb-3 ${s.color}`}>
+                    {s.icon}
+                  </div>
+                  <p className="text-3xl font-display font-bold text-slate-800 dark:text-white">{s.value}</p>
+                  <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5">{s.label}</p>
                 </div>
-                <div className={`p-3 rounded-2xl ${s.color}`}>{s.icon}</div>
               </motion.div>
             ))
           )}
@@ -329,12 +333,13 @@ export default function CitizenDashboard() {
                   </div>
                 )}
               </div>
-              <h3 className="font-display font-bold text-lg text-slate-800 dark:text-white">Locality Map</h3>
-              <div className="card overflow-hidden">
-                <MapView height="320px" complaints={complaints} interactive={true} />
-              </div>
-              <div className="p-4 bg-slate-100 dark:bg-gray-800/50 rounded-2xl text-xs text-slate-500 dark:text-slate-400">
-                💡 Pins indicate issues you have reported. Click to see details.
+              <h3 className="font-display font-bold text-slate-800 dark:text-white">Locality Map</h3>
+              <div className="card overflow-hidden"><MapView height="320px" complaints={complaints} interactive={true} /></div>
+              <div className="p-4 bg-primary-50 dark:bg-primary-900/10 rounded-2xl border border-primary-100 dark:border-primary-900/20 text-xs">
+                <p className="font-semibold text-primary-700 dark:text-primary-400 flex items-center gap-1.5 mb-0.5">
+                  <Info size={12} /> Map Tip
+                </p>
+                <p className="text-slate-500 dark:text-slate-400">Pins indicate issues you reported. Color shows priority level (Red=Critical, Orange=High).</p>
               </div>
             </div>
           </div>
@@ -467,9 +472,11 @@ export default function CitizenDashboard() {
               </div>
             )}
 
-            <div className="card p-4 text-xs text-slate-500 bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/20">
-              <p className="font-semibold text-primary-700 dark:text-primary-400 mb-1">💡 Why trending matters</p>
-              <p>Complaints with more public support get higher priority automatically. Support your neighbours' complaints to help solve community issues faster.</p>
+            <div className="card p-4 text-xs bg-primary-50 dark:bg-primary-900/10 border border-primary-100 dark:border-primary-900/20">
+              <p className="font-semibold text-primary-700 dark:text-primary-400 mb-1 flex items-center gap-1">
+                <TrendingUp size={12} /> Why trending matters
+              </p>
+              <p className="text-slate-600 dark:text-slate-400">Complaints with more public support get higher priority automatically. Support your neighbours' complaints to solve community issues faster.</p>
             </div>
           </div>
         )}

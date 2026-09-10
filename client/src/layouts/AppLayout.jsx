@@ -3,6 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../redux/slices/authSlice';
 import NotificationBell from '../components/shared/NotificationBell';
+import Chatbot from '../components/shared/Chatbot';
 import {
   LayoutDashboard, FileText, Plus, History, LogOut,
   Menu, X, Sun, Moon, User, ChevronDown, Settings, Map as MapIcon, UserCircle
@@ -208,6 +209,7 @@ export const CitizenLayout = ({ children, title }) => {
         <Topbar onMenuClick={() => setSidebarOpen(true)} title={title} />
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
       </div>
+      <Chatbot />
     </div>
   );
 };
@@ -221,6 +223,7 @@ export const RoleLayout = ({ children, title, role }) => {
         <Topbar onMenuClick={() => setSidebarOpen(true)} title={title} />
         <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
       </div>
+      <Chatbot />
     </div>
   );
 };

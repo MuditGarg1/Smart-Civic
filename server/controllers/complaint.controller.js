@@ -26,9 +26,15 @@ const createComplaint = async (req, res, next) => {
     const images = req.files ? req.files.map(f => `/uploads/${f.filename}`) : [];
 
     const complaintId = await generateComplaintId();
-
-    // Auto route to department
+    
+    // Auto route to department using category mapping (always reliable, no API needed)
     const department = await routeComplaintToDepartment(category);
+
+    // AI Classification & Summarization — run async, don't block complaint creation
+    // This saves API quota. The aiSummary is saved in background after complaint is created.
+    let aiSummary = '';
+    let predictedDepartment = null;
+
 
     const complaint = await Complaint.create({
       complaintId,
@@ -42,6 +48,8 @@ const createComplaint = async (req, res, next) => {
       images,
       citizen: req.user._id,
       department: department?._id || null,
+      predictedDepartment: predictedDepartment || null,
+      aiSummary: aiSummary || '',
       contactPhone,
       supportCount: 0,
       status: department ? 'assigned_dept' : 'pending',
@@ -60,6 +68,22 @@ const createComplaint = async (req, res, next) => {
         noteType: 'status_change',
       }] : [])],
     });
+    
+    // ── Run AI enrichment in background (non-blocking) ──────────────────────
+    // This does NOT block the response. Runs after complaint is created.
+    const { classifyAndSummarizeComplaint, addComplaintToVectorStore } = require('../services/ai.service');
+    setImmediate(async () => {
+      try {
+        const { aiSummary: summary } = await classifyAndSummarizeComplaint(title, description);
+        if (summary) {
+          await Complaint.findByIdAndUpdate(complaint._id, { aiSummary: summary });
+        }
+        await addComplaintToVectorStore(complaint);
+      } catch (e) {
+        console.warn('Background AI enrichment failed (quota or error):', e.message);
+      }
+    });
+
 
     // Update citizen stats
     await User.findByIdAndUpdate(req.user._id, { $inc: { complaintsCount: 1 } });

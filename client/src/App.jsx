@@ -56,10 +56,14 @@ const RootRedirect = () => {
   return <Navigate to={redirect} replace />;
 };
 
+import Chatbot from './components/shared/Chatbot';
+
 export default function App() {
   return (
-    <Routes>
-      {/* Public Routes */}
+    <>
+      <Chatbot />
+      <Routes>
+        {/* Public Routes */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
 
@@ -205,5 +209,6 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }
