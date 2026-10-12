@@ -41,3 +41,9 @@ Thumbs.db
 # User uploads/media directories
 server/uploads/
 **/uploads/
+
+# AI/ML generated files (FAISS vectorstores, HuggingFace model cache)
+server/vectorstore/
+**/vectorstore/
+.cache/
+**/.cache/

@@ -5,6 +5,8 @@ const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const { FaissStore } = require('@langchain/community/vectorstores/faiss');
 const { HuggingFaceTransformersEmbeddings } = require('@langchain/community/embeddings/huggingface_transformers');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { callHuggingFaceChat, isHuggingFaceConfigured } = require('./huggingface.service');
+const { callGroqChat, isGroqConfigured } = require('./groq.service');
 
 const PDF_DIR = path.join(__dirname, '../data/policies');
 const RAG_VECTOR_STORE_PATH = path.join(__dirname, '../vectorstore/rag');
@@ -56,12 +58,20 @@ const trackApiError = () => {
   }
 };
 
-// ─── Initialize Gemini ─────────────────────────────────────────────────────────
-if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_api_key_here') {
-  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  console.log('✅ Gemini AI initialized for RAG service.');
+// ─── Initialize AI Providers ───────────────────────────────────────────────────
+if (isHuggingFaceConfigured()) {
+  console.log('✅ Hugging Face AI initialized for RAG service (Free Serverless).');
 } else {
-  console.warn('⚠️  GEMINI_API_KEY not set. Chatbot will run in offline mode.');
+  console.log('ℹ️  HF_TOKEN not set. Set HF_TOKEN in server/.env for free Hugging Face AI chat.');
+}
+
+if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_api_key_here') {
+  try {
+    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    console.log('✅ Gemini AI initialized as secondary backup provider.');
+  } catch (e) {
+    console.warn('⚠️  Could not initialize Gemini:', e.message);
+  }
 }
 
 // ─── Built-in Knowledge Base ───────────────────────────────────────────────────
@@ -106,46 +116,102 @@ const KNOWLEDGE_BASE = {
 
 // ─── Smart Keyword Matching (No API needed) ────────────────────────────────────
 const answerFromKnowledge = (query) => {
-  const q = query.toLowerCase();
+  const q = query.toLowerCase().trim();
 
-  // Greeting
+  // ── Greeting ──
   if (q.match(/^(hi|hello|hey|namaste|good|greet|start|help me)/)) {
-    return `Hello! I'm your SmartCivic AI Assistant. I can help you with:\n\n• **Department routing** – Which dept handles your issue?\n• **Complaint tracking** – How to check your complaint status\n• **SLA timelines** – How long resolution takes\n• **Escalation process** – What happens if deadlines are missed\n• **Helpline numbers** – Direct contacts for departments\n\nWhat can I help you with today?`;
+    return `Hello! I'm your SmartCivic AI Assistant. I can help you with:\n\n• **Raise a Complaint** – How to report any civic issue\n• **Track Complaint** – Check your complaint status\n• **Department routing** – Which dept handles your issue?\n• **SLA timelines** – How long resolution takes\n• **Helpline numbers** – Direct contacts for departments\n\nWhat can I help you with today?`;
   }
 
-  // Department questions
-  if (q.includes('pothole') || (q.includes('road') && q.includes('crack'))) return KNOWLEDGE_BASE.departments.pothole;
-  if (q.includes('road') || q.includes('bridge') || q.includes('pwd') || q.includes('highway')) return KNOWLEDGE_BASE.departments.road;
-  if (q.includes('water') || q.includes('jal') || q.includes('sewage') || q.includes('leakage') || q.includes('pipe')) return KNOWLEDGE_BASE.departments.water;
-  if (q.includes('electric') || q.includes('light') || q.includes('wire') || q.includes('power') || q.includes('discom') || q.includes('street light')) return KNOWLEDGE_BASE.departments.electricity;
-  if (q.includes('sanit') || q.includes('garbage') || q.includes('waste') || q.includes('dump') || q.includes('toilet') || q.includes('sweeping')) return KNOWLEDGE_BASE.departments.sanitation;
-  if (q.includes('drain') || q.includes('flood') || q.includes('manhole') || q.includes('waterlog') || q.includes('stagnant')) return KNOWLEDGE_BASE.departments.drainage;
-  if (q.includes('park') || q.includes('garden') || q.includes('tree') || q.includes('horticulture') || q.includes('grass')) return KNOWLEDGE_BASE.departments.parks;
-  if (q.includes('traffic') || q.includes('signal') || q.includes('parking') || q.includes('sign board') || q.includes('zebra')) return KNOWLEDGE_BASE.departments.traffic;
-  if (q.includes('bus stop') || q.includes('footpath') || q.includes('bench') || q.includes('infrastructure') || q.includes('pavement')) return KNOWLEDGE_BASE.departments.infrastructure;
+  // ── SLA / Time questions (checked FIRST to avoid being shadowed by broader rules) ──
+  if (
+    q.includes('sla') || q.includes('service level') ||
+    q.includes('how long') || q.includes('how much time') ||
+    q.includes('time to resolve') || q.includes('time taken') ||
+    q.includes('days to resolve') || q.includes('deadline') ||
+    q.includes('when will') || q.includes('how many days') ||
+    (q.includes('time') && q.includes('resolv')) ||
+    (q.includes('take') && q.includes('resolv')) ||
+    (q.includes('time') && q.includes('complaint'))
+  ) return KNOWLEDGE_BASE.sla.general;
 
-  // Process questions
-  if (q.includes('how to submit') || q.includes('how do i report') || q.includes('file a complaint') || q.includes('new complaint') || q.includes('how to report')) return KNOWLEDGE_BASE.process.submit;
-  if (q.includes('track') || q.includes('status') || q.includes('where is my') || (q.includes('check') && q.includes('complaint'))) return KNOWLEDGE_BASE.process.track;
-  if (q.includes('escalat') || q.includes('not resolved') || q.includes('delay') || q.includes('supervisor')) return KNOWLEDGE_BASE.process.escalate;
-  if (q.includes('resolv') || q.includes('verif') || q.includes('close') || q.includes('complete')) return KNOWLEDGE_BASE.process.resolve;
-  if (q.includes('duplicate') || q.includes('already reported') || q.includes('same issue') || q.includes('existing complaint')) return KNOWLEDGE_BASE.process.duplicate;
-
-  // SLA questions
-  if (q.includes('sla') || q.includes('service level') || q.includes('how long') || q.includes('deadline') || (q.includes('time') && q.includes('resolv'))) return KNOWLEDGE_BASE.sla.general;
   if (q.includes('critical') || q.includes('emergency') || q.includes('urgent')) return KNOWLEDGE_BASE.sla.critical;
   if (q.includes('high priority')) return KNOWLEDGE_BASE.sla.high;
   if (q.includes('medium') || q.includes('normal priority')) return KNOWLEDGE_BASE.sla.medium;
   if (q.includes('low priority')) return KNOWLEDGE_BASE.sla.low;
 
-  // General questions
+  // ── Escalation (checked before resolve to catch 'not resolved / delay') ──
+  if (
+    q.includes('escalat') || q.includes('not resolved') ||
+    q.includes('no action') || q.includes('delay') ||
+    q.includes('supervisor') || q.includes('commissioner') ||
+    q.includes('deadline missed') || q.includes('no response')
+  ) return KNOWLEDGE_BASE.process.escalate;
+
+  // ── Resolve / Verify ──
+  if (
+    q.includes('resolv') || q.includes('verif') ||
+    q.includes('mark as done') || q.includes('rate the') ||
+    q.includes('close complaint') || q.includes('complaint closed')
+  ) return KNOWLEDGE_BASE.process.resolve;
+
+  // ── Track / Status ──
+  if (
+    q.includes('track') || q.includes('complaint status') ||
+    q.includes('where is my') || q.includes('my complaint') ||
+    q.includes('check complaint') || q.includes('complaint update') ||
+    q.includes('pending complaint') || q.includes('current status') ||
+    (q.includes('check') && q.includes('complaint'))
+  ) return KNOWLEDGE_BASE.process.track;
+
+  // ── Duplicate ──
+  if (
+    q.includes('duplicate') || q.includes('already reported') ||
+    q.includes('same issue') || q.includes('existing complaint') ||
+    q.includes('already filed') || q.includes('same problem')
+  ) return KNOWLEDGE_BASE.process.duplicate;
+
+  // ── Submit / Raise complaint (specific phrases only — no broad catch-alls) ──
+  if (
+    q.includes('how to submit') || q.includes('how do i report') ||
+    q.includes('file a complaint') || q.includes('new complaint') ||
+    q.includes('how to report') || q.includes('raise a complaint') ||
+    q.includes('raise an issue') || q.includes('raise complaint') ||
+    q.includes('register a complaint') || q.includes('lodge a complaint') ||
+    q.includes('submit a complaint') || q.includes('submit complaint') ||
+    q.includes('register issue') || q.includes('report a problem') ||
+    q.includes('report an issue') || q.includes('how can i raise') ||
+    q.includes('how can i report') || q.includes('how can i file') ||
+    q.includes('how can i submit') || q.includes('how do i raise') ||
+    q.includes('how do i file') || q.includes('how to file') ||
+    q.includes('how to use') || q.includes('how does this work') ||
+    q.includes('how do i use') || q.includes('steps to report') ||
+    q.includes('how to raise') || q.includes('want to complain') ||
+    q.includes('through this website') || q.includes('through this app')
+  ) return KNOWLEDGE_BASE.process.submit;
+
+  // ── Department questions ──
+  if (q.includes('pothole') || (q.includes('road') && q.includes('crack'))) return KNOWLEDGE_BASE.departments.pothole;
+  if (q.includes('road') || q.includes('bridge') || q.includes('pwd') || q.includes('highway')) return KNOWLEDGE_BASE.departments.road;
+  if (q.includes('water') || q.includes('jal') || q.includes('sewage') || q.includes('leakage') || q.includes('pipe')) return KNOWLEDGE_BASE.departments.water;
+  if (q.includes('electric') || q.includes('street light') || q.includes('wire') || q.includes('power') || q.includes('discom')) return KNOWLEDGE_BASE.departments.electricity;
+  if (q.includes('sanit') || q.includes('garbage') || q.includes('waste') || q.includes('dump') || q.includes('toilet') || q.includes('sweeping')) return KNOWLEDGE_BASE.departments.sanitation;
+  if (q.includes('drain') || q.includes('flood') || q.includes('manhole') || q.includes('waterlog') || q.includes('stagnant')) return KNOWLEDGE_BASE.departments.drainage;
+  if (q.includes('park') || q.includes('garden') || q.includes('tree') || q.includes('horticulture') || q.includes('grass')) return KNOWLEDGE_BASE.departments.parks;
+  if (q.includes('traffic') || q.includes('signal') || q.includes('sign board') || q.includes('zebra crossing')) return KNOWLEDGE_BASE.departments.traffic;
+  if (q.includes('bus stop') || q.includes('footpath') || q.includes('bench') || q.includes('infrastructure') || q.includes('pavement')) return KNOWLEDGE_BASE.departments.infrastructure;
+
+  // ── General questions ──
   if (q.includes('login') || q.includes('sign in') || q.includes('account') || q.includes('password') || q.includes('demo')) return KNOWLEDGE_BASE.general.login;
   if (q.includes('complaint id') || q.includes('cmp-') || q.includes('unique id') || q.includes('ticket number')) return KNOWLEDGE_BASE.general.complaint_id;
   if (q.includes('notif') || q.includes('alert') || q.includes('email') || q.includes('sms')) return KNOWLEDGE_BASE.general.notification;
   if (q.includes('rating') || q.includes('rate') || q.includes('feedback') || q.includes('review') || q.includes('star')) return KNOWLEDGE_BASE.general.rating;
+  if (q.includes('ai') || q.includes('auto') || q.includes('classify') || q.includes('auto-fill')) return KNOWLEDGE_BASE.general.ai_classify;
+  if (q.includes('map') || q.includes('gis') || q.includes('location on map')) return KNOWLEDGE_BASE.general.map;
+  if (q.includes('support') || q.includes('upvote') || q.includes('vote') || q.includes('thumbs')) return KNOWLEDGE_BASE.general.support;
 
-  // Catch-all for department listing
-  if (q.includes('department') || q.includes('dept') || q.includes('which')) {
+  // ── Catch-all for department listing ──
+  if (q.includes('department') || q.includes('dept') || q.includes('which department')) {
     return `SmartCivic routes complaints to **9 departments**:\n\n1. **PWD** – Roads, Potholes, Bridges (1800-11-4565)\n2. **Jal Board** – Water supply, Sewage (1916)\n3. **DISCOM** – Electricity, Street Lights (19123)\n4. **Sanitation Wing** – Garbage, Waste (1533)\n5. **Storm Water Dept** – Drainage, Flooding (1800-11-3399)\n6. **Horticulture** – Parks, Gardens (1800-11-3322)\n7. **Traffic Cell** – Signals, Parking (100)\n8. **ULB Infrastructure** – Bus stops, Footpaths (1800-11-8500)\n9. **CPGRAMS** – Other issues (1800-11-0001)\n\nOur AI auto-classifies your complaint to the right department!`;
   }
 
@@ -237,73 +303,114 @@ const askCivicAssistant = async (query) => {
     return result;
   }
 
-  // 3. If no API key, return helpful offline message
-  if (!genAI) {
-    return {
-      answer: `I'm running in offline mode. Based on your question, here's what I know:\n\nFor specific queries I couldn't match, please try asking about:\n• A specific department (road, water, electricity, sanitation)\n• Complaint tracking or status\n• SLA timelines\n• Escalation process\n\nOr configure your GEMINI_API_KEY in the server .env file for full AI responses.`,
-      citations: []
-    };
-  }
+  // 3. Check available AI providers
+  const groqReady = isGroqConfigured();
+  const hfReady = isHuggingFaceConfigured();
+  const geminiReady = Boolean(genAI);
 
-  // 4. Check API rate limit
-  if (!canCallApi()) {
-    const genericAnswer = `I'm temporarily rate-limited. Here's some general info:\n\n**Departments:**\n• Potholes/Roads → PWD (1800-11-4565)\n• Water issues → Jal Board (1916)\n• Electricity → DISCOM (19123)\n• Garbage → Sanitation (1533)\n• Drainage → Storm Water Dept (1800-11-3399)\n\nPlease try again in a minute for AI-powered responses.`;
-    return { answer: genericAnswer, citations: [] };
-  }
+  // 4. Retrieve RAG context from Vector Store (FAISS) & Knowledge Base
+  let contextTexts = Object.values(KNOWLEDGE_BASE).map(cat => Object.values(cat).join('\n')).join('\n\n');
+  const citations = [];
 
-  // 5. Call Gemini with full context (least frequent, costs quota)
-  try {
-    let contextTexts = Object.values(KNOWLEDGE_BASE).map(cat => Object.values(cat).join('\n')).join('\n\n');
-    const citations = [];
-
-    if (vectorStore) {
-      try {
-        const results = await vectorStore.similaritySearch(query, 3);
-        const ragContext = results.filter(r => r.metadata?.source !== 'init').map(r => r.pageContent).join('\n\n');
-        if (ragContext.trim().length > 50) {
-          contextTexts = ragContext + '\n\n' + contextTexts;
-        }
-        for (const res of results) {
-          if (res.metadata?.source && res.metadata.source !== 'init' && !citations.includes(res.metadata.source)) {
-            citations.push(res.metadata.source);
-          }
-        }
-      } catch (e) {
-        console.warn('Vector store search failed:', e.message);
+  if (vectorStore) {
+    try {
+      const results = await vectorStore.similaritySearch(query, 3);
+      const ragContext = results.filter(r => r.metadata?.source !== 'init').map(r => r.pageContent).join('\n\n');
+      if (ragContext.trim().length > 50) {
+        contextTexts = ragContext + '\n\n' + contextTexts;
       }
+      for (const res of results) {
+        if (res.metadata?.source && res.metadata.source !== 'init' && !citations.includes(res.metadata.source)) {
+          citations.push(res.metadata.source);
+        }
+      }
+    } catch (e) {
+      console.warn('Vector store search failed:', e.message);
     }
+  }
 
-    const prompt = `You are a helpful Civic Assistant for SmartCivic, an Indian municipal complaint management platform.
-Answer the user's question concisely using the knowledge base below. Be friendly and practical.
-If you can't find a specific answer, give useful related information about SmartCivic's system.
+  const systemPrompt = `You are a helpful and polite Civic Assistant for SmartCivic, an Indian municipal complaint management platform.
+Answer the citizen's question clearly, intelligently, and concisely using the knowledge base below.
+If the answer cannot be determined from the knowledge base, provide helpful guidance on how they can submit or track their civic complaint on SmartCivic.
+Use bullet points where appropriate to make steps easy to follow.
 
 Knowledge Base:
-${contextTexts}
+${contextTexts}`;
 
-User Question: ${query}
+  // 5. Try Groq AI first (Ultra-fast, Llama 3.3 70B, 100% free with 14,400 req/day)
+  if (groqReady) {
+    try {
+      console.log('🤖 Sending query to Groq AI (Llama 3.3)...');
+      const groqReply = await callGroqChat({
+        systemPrompt,
+        userPrompt: query,
+        maxTokens: 600,
+        temperature: 0.3
+      });
 
-Provide a clear, helpful answer. Use bullet points where it aids clarity. Keep it concise.`;
-
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
-
-    trackApiSuccess();
-    const response = { answer: text, citations };
-    setCache(cacheKey, response);
-    return response;
-
-  } catch (error) {
-    trackApiError();
-    console.error('Gemini API error:', error.message);
-
-    // Fallback to knowledge base even if Gemini fails
-    const allKnowledge = Object.values(KNOWLEDGE_BASE).map(cat => Object.values(cat).join(' ')).join(' ');
-    return {
-      answer: `The AI service is temporarily unavailable (rate limit or API error). Here's what I know about your query:\n\nSmartCivic handles civic complaints across 9 government departments. For road/pothole issues: contact PWD (1800-11-4565). For water: Jal Board (1916). For electricity: DISCOM (19123). For garbage: Sanitation (1533).\n\nPlease try your question again in a minute.`,
-      citations: []
-    };
+      if (groqReply) {
+        const response = { answer: groqReply, citations, provider: 'groq' };
+        setCache(cacheKey, response);
+        return response;
+      }
+    } catch (groqErr) {
+      console.warn('⚠️ Groq AI query failed, falling back to other providers:', groqErr.message);
+    }
   }
+
+  // 6. Try Hugging Face (Free tier)
+  if (hfReady) {
+    try {
+      console.log('🤖 Sending query to Hugging Face chat model...');
+      const hfReply = await callHuggingFaceChat({
+        systemPrompt,
+        userPrompt: query,
+        maxTokens: 500,
+        temperature: 0.3
+      });
+
+      if (hfReply) {
+        const response = { answer: hfReply, citations, provider: 'huggingface' };
+        setCache(cacheKey, response);
+        return response;
+      }
+    } catch (hfErr) {
+      console.warn('⚠️ Hugging Face query failed, trying secondary options:', hfErr.message);
+    }
+  }
+
+  // 7. Try Gemini as fallback if available and within rate limits
+  if (geminiReady && canCallApi()) {
+    try {
+      console.log('🤖 Sending query to Gemini (secondary)...');
+      const prompt = `${systemPrompt}\n\nUser Question: ${query}\n\nProvide a clear, helpful answer:`;
+      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+      const result = await model.generateContent(prompt);
+      const text = result.response.text();
+
+      trackApiSuccess();
+      const response = { answer: text, citations, provider: 'gemini' };
+      setCache(cacheKey, response);
+      return response;
+    } catch (geminiError) {
+      trackApiError();
+      console.warn('⚠️ Gemini API error:', geminiError.message);
+    }
+  }
+
+  // 7. Offline Knowledge Base fallback (Always works, never crashes)
+  console.log('ℹ️  Serving response from fallback civic knowledge base');
+  return {
+    answer: `SmartCivic handles civic complaints across municipal departments:\n\n` +
+      `• **Roads & Potholes**: PWD (1800-11-4565)\n` +
+      `• **Water & Sewage**: Jal Board (1916)\n` +
+      `• **Electricity & Street Lights**: DISCOM (19123)\n` +
+      `• **Garbage & Sanitation**: Sanitation Wing (1533)\n` +
+      `• **Drainage & Floods**: Storm Water Dept (1800-11-3399)\n\n` +
+      `You can report issues or track existing tickets directly from your SmartCivic dashboard.`,
+    citations: [],
+    source: 'offline_knowledge'
+  };
 };
 
 // Initialize

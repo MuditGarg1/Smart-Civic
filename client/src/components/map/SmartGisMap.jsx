@@ -44,6 +44,34 @@ const SmartGisMap = ({ complaints, heatmapMode, onComplaintClick, selectedCompla
   const map = useMap();
   const clusterGroupRef = useRef(null);
   const heatLayerRef = useRef(null);
+  const hasFitBoundsRef = useRef(false);
+
+  // Invalidate map size on mount / layout render so tiles never get cut off or stay grey
+  useEffect(() => {
+    if (!map) return;
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [map]);
+
+  // Auto-fit bounds to visible complaints on initial load if no specific zoom target
+  useEffect(() => {
+    if (!map || selectedComplaintId || hasFitBoundsRef.current) return;
+    const validCoords = complaints
+      .filter(c => c.location?.lat && c.location?.lng)
+      .map(c => [c.location.lat, c.location.lng]);
+
+    if (validCoords.length > 0) {
+      try {
+        const bounds = L.latLngBounds(validCoords);
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+        hasFitBoundsRef.current = true;
+      } catch (err) {
+        // fallback
+      }
+    }
+  }, [map, complaints, selectedComplaintId]);
 
   // Handle markers and clustering
   useEffect(() => {
@@ -59,20 +87,28 @@ const SmartGisMap = ({ complaints, heatmapMode, onComplaintClick, selectedCompla
     if (!clusterGroupRef.current) {
       clusterGroupRef.current = L.markerClusterGroup({
         chunkedLoading: true,
-        maxClusterRadius: 50,
+        maxClusterRadius: 55,
         spiderfyOnMaxZoom: true,
         showCoverageOnHover: false,
         zoomToBoundsOnClick: true,
         iconCreateFunction: (cluster) => {
           const count = cluster.getChildCount();
-          let size = 'small';
-          if (count > 10) size = 'medium';
-          if (count > 50) size = 'large';
+          let sizeClass = 'cluster-bubble-small';
+          let dim = 42;
+          if (count > 10) {
+            sizeClass = 'cluster-bubble-medium';
+            dim = 50;
+          }
+          if (count > 50) {
+            sizeClass = 'cluster-bubble-large';
+            dim = 60;
+          }
 
           return L.divIcon({
-            html: `<div><span>${count}</span></div>`,
-            className: `marker-cluster marker-cluster-${size} custom-cluster`,
-            iconSize: [40, 40],
+            html: `<span>${count}</span>`,
+            className: `custom-cluster-bubble ${sizeClass}`,
+            iconSize: [dim, dim],
+            iconAnchor: [dim / 2, dim / 2]
           });
         }
       });

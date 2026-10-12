@@ -94,7 +94,7 @@ export default function GisMapPage() {
   const [search, setSearch] = useState('');
   const [filterDept, setFilterDept] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [filterDate, setFilterDate] = useState('30'); // 30 days default
+  const [filterDate, setFilterDate] = useState(''); // Default to all time so all complaints show
   const [showResolved, setShowResolved] = useState(false);
 
   // Connect Real-Time Socket
@@ -192,10 +192,10 @@ export default function GisMapPage() {
                 {Object.keys(STATUS_CONFIG).map(s => <option key={s} value={s}>{STATUS_CONFIG[s].label}</option>)}
               </select>
               <select value={filterDate} onChange={e => setFilterDate(e.target.value)} className="form-select text-xs h-9 py-0 hidden md:block">
-                <option value="7">Last 7 Days</option>
+                <option value="">All Time</option>
                 <option value="30">Last 30 Days</option>
                 <option value="90">Last 90 Days</option>
-                <option value="">All Time</option>
+                <option value="7">Last 7 Days</option>
               </select>
             </div>
           )}
@@ -229,12 +229,13 @@ export default function GisMapPage() {
             <MapContainer 
               center={[28.6139, 77.2090]} 
               zoom={11} 
-              style={{ height: '100%', width: '100%' }}
-              zoomControl={false}
+              style={{ height: '100%', width: '100%', minHeight: '500px' }}
+              zoomControl={true}
             >
               <TileLayer
-                attribution='&copy; OpenStreetMap'
-                url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" // Cleaner basemap
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                maxZoom={19}
               />
               <SmartGisMap 
                 complaints={filteredComplaints} 
