@@ -29,7 +29,11 @@
 ### Backend (Server)
 - **Framework:** Node.js, Express.js
 - **Database:** MongoDB (Mongoose)
+<<<<<<< HEAD
 - **AI & NLP:** Google Generative AI (Gemini), LangChain, FAISS, HuggingFace Transformers
+=======
+- **AI:** Google Generative AI (Gemini), LangChain, FAISS, HuggingFace
+>>>>>>> 997f60706c74a13ae90448275f0c291400ac33de
 - **Real-time:** Socket.IO
 - **File Uploads:** Multer, Cloudinary
 - **Authentication:** JWT (JSON Web Tokens), bcryptjs
@@ -41,7 +45,11 @@
 ### Prerequisites
 - Node.js (v18 or higher)
 - MongoDB (Local or Atlas)
+<<<<<<< HEAD
 - Hugging Face Access Token (Free at huggingface.co/settings/tokens) or Google Gemini API Key
+=======
+- Google Gemini API Key
+>>>>>>> 997f60706c74a13ae90448275f0c291400ac33de
 - Cloudinary Account (for image uploads)
 
 ### 1. Clone the Repository
@@ -62,9 +70,12 @@ NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 MONGO_URI=your_mongodb_connection_string
 JWT_SECRET=your_jwt_secret
+<<<<<<< HEAD
 HF_TOKEN=your_free_huggingface_token
 HF_MODEL=Qwen/Qwen2.5-72B-Instruct
 # Optional backup:
+=======
+>>>>>>> 997f60706c74a13ae90448275f0c291400ac33de
 GEMINI_API_KEY=your_gemini_api_key
 CLOUDINARY_CLOUD_NAME=your_cloudinary_name
 CLOUDINARY_API_KEY=your_cloudinary_api_key
