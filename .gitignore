@@ -47,3 +47,7 @@ server/vectorstore/
 **/vectorstore/
 .cache/
 **/.cache/
+docs/interview-prep
+
+SMARTCIVIC_SYSTEM_DESIGN_AND_QA.md
+
