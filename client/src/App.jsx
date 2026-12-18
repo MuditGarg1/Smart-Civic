@@ -1,3 +1,4 @@
+import { Component } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import LoginPage from './pages/auth/LoginPage';
@@ -58,9 +59,58 @@ const RootRedirect = () => {
 
 import Chatbot from './components/shared/Chatbot';
 
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('UI ErrorBoundary caught:', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-gray-950 p-6">
+          <div className="max-w-md w-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 rounded-3xl p-8 text-center shadow-xl space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-600 flex items-center justify-center text-xl font-bold">!</div>
+            <h2 className="text-xl font-display font-bold text-slate-800 dark:text-white">Something went wrong</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {this.state.error?.message || 'An unexpected error occurred while rendering this page.'}
+            </p>
+            <div className="flex gap-3 justify-center pt-2">
+              <button
+                onClick={() => {
+                  this.setState({ hasError: false, error: null });
+                  window.location.href = '/';
+                }}
+                className="btn-primary btn-sm"
+              >
+                Go to Dashboard
+              </button>
+              <button
+                onClick={() => window.location.reload()}
+                className="btn-secondary btn-sm"
+              >
+                Reload Page
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <>
+    <ErrorBoundary>
       <Chatbot />
       <Routes>
         {/* Public Routes */}
@@ -209,6 +259,6 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
-    </>
+    </ErrorBoundary>
   );
 }

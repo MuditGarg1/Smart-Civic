@@ -111,3 +111,13 @@ export const ROLE_CONFIG = {
   dept_admin: { label: 'Dept Admin', color: '#F97316', redirectTo: '/dept/dashboard' },
   super_admin: { label: 'Super Admin', color: '#EF4444', redirectTo: '/admin/dashboard' },
 };
+
+const API_ORIGIN = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000';
+
+export const getMediaUrl = (path) => {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:') || path.startsWith('data:')) {
+    return path;
+  }
+  return `${API_ORIGIN}${path.startsWith('/') ? '' : '/'}${path}`;
+};

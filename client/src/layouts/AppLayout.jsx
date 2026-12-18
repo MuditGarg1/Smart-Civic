@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { logout } from '../redux/slices/authSlice';
 import NotificationBell from '../components/shared/NotificationBell';
 import Chatbot from '../components/shared/Chatbot';
+import { getMediaUrl } from '../utils/constants';
 import {
   LayoutDashboard, FileText, Plus, History, LogOut,
   Menu, X, Sun, Moon, User, ChevronDown, Settings, Map as MapIcon, UserCircle
@@ -41,7 +42,7 @@ const CitizenSidebar = ({ open, onClose }) => {
           <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 overflow-hidden shadow-sm">
               {user?.avatar ? (
-                <img src={`http://localhost:5000${user.avatar}`} alt="Avatar" className="w-full h-full object-cover" />
+                <img src={getMediaUrl(user.avatar)} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 user?.name?.[0]?.toUpperCase()
               )}
@@ -134,7 +135,7 @@ const AdminSidebar = ({ open, onClose, role }) => {
           <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-gray-800">
             <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${roleColor} flex items-center justify-center text-white font-bold text-sm flex-shrink-0 overflow-hidden shadow-sm`}>
               {user?.avatar ? (
-                <img src={`http://localhost:5000${user.avatar}`} alt="Avatar" className="w-full h-full object-cover" />
+                <img src={getMediaUrl(user.avatar)} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 user?.name?.[0]?.toUpperCase()
               )}

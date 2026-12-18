@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { fetchMapComplaints, voteComplaint } from '../../redux/slices/complaintSlice';
 import { useMapSocket } from '../../hooks/useMapSocket';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -64,9 +64,9 @@ const ComplaintFeedCard = ({ c, onZoom, onVote }) => {
             <button onClick={() => onZoom(c._id)} className="btn btn-outline btn-sm text-[10px] h-7 px-2">
               <MapPin size={10} className="mr-1" /> Map
             </button>
-            <a href={`/complaints/${c._id}`} className="btn-primary btn-sm text-[10px] h-7 px-2">
+            <Link to={`/complaints/${c._id}`} className="btn-primary btn-sm text-[10px] h-7 px-2">
               Details
-            </a>
+            </Link>
           </div>
         </div>
       </div>
@@ -342,7 +342,7 @@ export default function GisMapPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2 mb-1">
                           <h4 className="font-bold text-slate-800 dark:text-white text-base md:text-lg truncate group-hover:text-primary-600 transition-colors">
-                            <a href={`/complaints/${c._id}`}>{c.title}</a>
+                            <Link to={`/complaints/${c._id}`}>{c.title}</Link>
                           </h4>
                           <span className="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg" style={{ backgroundColor: `${STATUS_CONFIG[c.status]?.color}20`, color: STATUS_CONFIG[c.status]?.color }}>
                             {c.status.replace('_', ' ').toUpperCase()}
@@ -357,7 +357,7 @@ export default function GisMapPage() {
 
                       {/* Actions */}
                       <div className="flex md:flex-col justify-end gap-2 shrink-0 border-t md:border-t-0 md:border-l border-slate-100 dark:border-gray-800 pt-3 md:pt-0 md:pl-4 mt-3 md:mt-0">
-                        <button onClick={() => onVote(c._id)} className="btn-secondary btn-sm flex-1 md:flex-none">
+                        <button onClick={() => handleVote(c._id)} className="btn-secondary btn-sm flex-1 md:flex-none">
                           <ThumbsUp size={14} /> Upvote
                         </button>
                         <button onClick={() => zoomToMap(c._id)} className="btn-outline btn-sm flex-1 md:flex-none">

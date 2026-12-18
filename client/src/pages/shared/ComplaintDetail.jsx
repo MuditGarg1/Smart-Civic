@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { NOTE_TYPE_CONFIG } from '../../utils/constants';
+import { NOTE_TYPE_CONFIG, getMediaUrl } from '../../utils/constants';
 
 // ─── BUG FIX: Layout is NOT defined inside the component render ───────────────
 // It's computed once outside using a stable wrapper approach.
@@ -330,9 +330,9 @@ export default function ComplaintDetail() {
                       <div
                         key={i}
                         className="aspect-square rounded-xl overflow-hidden border border-slate-200 dark:border-gray-800 cursor-pointer"
-                        onClick={() => setPreviewSrc(`http://localhost:5000${img}`)}
+                        onClick={() => setPreviewSrc(getMediaUrl(img))}
                       >
-                        <img src={`http://localhost:5000${img}`} alt="evidence" className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+                        <img src={getMediaUrl(img)} alt="evidence" className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
                       </div>
                     ))}
                   </div>
@@ -350,9 +350,9 @@ export default function ComplaintDetail() {
                       <div
                         key={i}
                         className="aspect-square rounded-xl overflow-hidden border-2 border-emerald-200 dark:border-emerald-950 cursor-pointer"
-                        onClick={() => setPreviewSrc(`http://localhost:5000${img}`)}
+                        onClick={() => setPreviewSrc(getMediaUrl(img))}
                       >
-                        <img src={`http://localhost:5000${img}`} alt="completion" className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
+                        <img src={getMediaUrl(img)} alt="completion" className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" />
                       </div>
                     ))}
                   </div>
@@ -580,7 +580,7 @@ export default function ComplaintDetail() {
                       className="form-select text-xs mt-1"
                     >
                       {Object.entries(NOTE_TYPE_CONFIG).map(([key, cfg]) => (
-                        <option key={key} value={key}>{cfg.icon} {cfg.label}</option>
+                        <option key={key} value={key}>{cfg.label}</option>
                       ))}
                     </select>
                   </div>

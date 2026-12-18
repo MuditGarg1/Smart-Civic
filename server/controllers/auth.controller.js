@@ -70,7 +70,12 @@ const updateProfile = async (req, res, next) => {
       try {
         updateData.address = JSON.parse(address);
       } catch (e) {
-        // ignore parse error if not valid JSON
+        const parts = address.split(',').map(s => s.trim()).filter(Boolean);
+        updateData.address = {
+          city: parts[0] || '',
+          state: parts[1] || '',
+          pincode: parts[2] || '',
+        };
       }
     }
 

@@ -10,7 +10,7 @@ async function runTests() {
     { name: 'GIS Map Data', method: 'GET', url: '/complaints/map' },
     { name: 'Departments List', method: 'GET', url: '/departments' },
   ];
-
+ 
   for (const ep of endpoints) {
     try {
       const res = await fetch(`${API_URL}${ep.url}`, { method: ep.method });

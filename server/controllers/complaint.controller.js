@@ -14,7 +14,7 @@ const createNotification = async (recipientId, type, title, message, complaintId
     console.error('Notification error', e.message);
   }
 };
-
+ 
 // @desc  Create complaint
 // @route POST /api/complaints
 const createComplaint = async (req, res, next) => {

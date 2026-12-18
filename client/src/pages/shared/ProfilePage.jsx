@@ -6,6 +6,7 @@ import { User, Mail, Phone, MapPin, Lock, Save, ShieldCheck, Camera } from 'luci
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
+import { getMediaUrl } from '../../utils/constants';
 
 export default function ProfilePage() {
   const dispatch = useDispatch();
@@ -13,14 +14,20 @@ export default function ProfilePage() {
   
   const [activeTab, setActiveTab] = useState('personal'); // personal, security
   
+  const formatAddress = (addr) => {
+    if (!addr) return '';
+    if (typeof addr === 'string') return addr;
+    return [addr.city, addr.state, addr.pincode].filter(Boolean).join(', ');
+  };
+
   const [profileData, setProfileData] = useState({
     name: user?.name || '',
     phone: user?.phone || '',
-    address: user?.address || ''
+    address: formatAddress(user?.address)
   });
   
   const [avatarFile, setAvatarFile] = useState(null);
-  const [avatarPreview, setAvatarPreview] = useState(user?.avatar ? `http://localhost:5000${user.avatar}` : null);
+  const [avatarPreview, setAvatarPreview] = useState(user?.avatar ? getMediaUrl(user.avatar) : null);
   
   const [passwordData, setPasswordData] = useState({
     currentPassword: '',

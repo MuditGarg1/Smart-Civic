@@ -37,6 +37,7 @@ const PublicComplaintCard = ({ complaint, userId, onVote, onNavigate }) => {
   const hasVoted = complaint.votes?.some(v =>
     (typeof v === 'string' ? v : v?._id?.toString?.() || v?.toString?.()) === userId?.toString()
   );
+  const CategoryIcon = COMPLAINT_CATEGORIES[complaint.category]?.icon;
 
   return (
     <motion.div
@@ -50,8 +51,8 @@ const PublicComplaintCard = ({ complaint, userId, onVote, onNavigate }) => {
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[10px] font-semibold text-slate-400">{complaint.complaintId}</span>
             <StatusBadge status={complaint.status} />
-            <span className="text-[10px] text-slate-400">
-              {COMPLAINT_CATEGORIES[complaint.category]?.icon} {complaint.category}
+            <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
+              {CategoryIcon && <CategoryIcon size={11} />} {complaint.category}
             </span>
           </div>
           <h4 className="font-bold text-slate-800 dark:text-white text-sm line-clamp-1">{complaint.title}</h4>

@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const morgan = require('morgan');
 const path = require('path');
+const fs = require('fs');
 const rateLimit = require('express-rate-limit');
 
 const connectDB = require('./config/db');
@@ -89,6 +90,15 @@ app.use('/api/ai', aiRoutes);
 app.get('/api/health', (req, res) => {
   res.json({ success: true, message: 'SmartCivic API is running 🚀', timestamp: new Date().toISOString() });
 });
+
+// Serve frontend SPA in single-server production deployments (if client/dist exists)
+const clientDistPath = path.join(__dirname, '../client/dist');
+if (fs.existsSync(path.join(clientDistPath, 'index.html'))) {
+  app.use(express.static(clientDistPath));
+  app.get(/^(?!\/api|\/uploads|\/socket\.io).*/, (req, res) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
 
 // Error handler
 app.use(errorHandler);

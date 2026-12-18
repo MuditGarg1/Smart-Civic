@@ -1,5 +1,5 @@
 import { formatDistanceToNow, format } from 'date-fns';
-import { STATUS_CONFIG, NOTE_TYPE_CONFIG } from '../../utils/constants';
+import { STATUS_CONFIG, NOTE_TYPE_CONFIG, getMediaUrl } from '../../utils/constants';
 import { motion } from 'framer-motion';
 import { Pin, ClipboardList, Package, Calendar } from 'lucide-react';
 
@@ -70,10 +70,10 @@ const TimelineItem = ({ item, isLast, index }) => {
                 {item.images.map((img, i) => (
                   <img
                     key={i}
-                    src={`http://localhost:5000${img}`}
+                    src={getMediaUrl(img)}
                     alt="proof"
                     className="w-16 h-16 rounded-lg object-cover border border-slate-200 dark:border-gray-700 cursor-pointer hover:scale-105 transition-transform"
-                    onClick={() => window.open(`http://localhost:5000${img}`, '_blank')}
+                    onClick={() => window.open(getMediaUrl(img), '_blank')}
                   />
                 ))}
               </div>
