@@ -8,23 +8,47 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 // Free models available on Groq (in order of preference)
 const GROQ_MODELS = [
-  'llama-3.3-70b-versatile',   // Best quality, 131K context
-  'llama-3.1-8b-instant',      // Fastest, still very capable
-  'gemma2-9b-it',              // Google Gemma, good fallback
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
 ];
+
+const getCleanKey = () => {
+  const raw = process.env.GROQ_API_KEY;
+  if (!raw) return null;
+  return raw.trim().replace(/^["']|["']$/g, '');
+};
 
 /**
  * Check if Groq is configured
  */
 const isGroqConfigured = () => {
-  const key = process.env.GROQ_API_KEY;
+  const key = getCleanKey();
   return Boolean(key && key !== 'your_groq_api_key_here' && key.startsWith('gsk_'));
 };
 
 /**
  * Get the Groq API key
  */
-const getGroqKey = () => process.env.GROQ_API_KEY || null;
+const getGroqKey = () => getCleanKey();
+
+const fetchAvailableChatModels = async (apiKey) => {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { 'Authorization': `Bearer ${apiKey}` },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const excluded = /whisper|orpheus|guard|safeguard|tts|stt/i;
+    return (data.data || [])
+      .map(m => m.id)
+      .filter(id => id && !excluded.test(id));
+  } catch {
+    return [];
+  }
+};
 
 /**
  * Call Groq Chat Completion API
@@ -60,8 +84,9 @@ const callGroqChat = async ({
     : [];
 
   let lastError = null;
+  let authFailed = false;
 
-  for (const targetModel of modelsToTry) {
+  const tryModel = async (targetModel) => {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
@@ -91,10 +116,8 @@ const callGroqChat = async ({
         const errText = await response.text();
         console.warn(`⚠️ Groq model [${targetModel}] error (${response.status}):`, errText.substring(0, 150));
         lastError = new Error(`Groq error ${response.status}`);
-
-        // Don't try next model on auth errors
-        if (response.status === 401 || response.status === 403) break;
-        continue;
+        if (response.status === 401 || response.status === 403) authFailed = true;
+        return null;
       }
 
       const data = await response.json();
@@ -106,6 +129,23 @@ const callGroqChat = async ({
     } catch (err) {
       console.warn(`⚠️ Groq call failed [${targetModel}]:`, err.message);
       lastError = err;
+    }
+    return null;
+  };
+
+  for (const targetModel of modelsToTry) {
+    const content = await tryModel(targetModel);
+    if (content) return content;
+    if (authFailed) break;
+  }
+
+  // Dynamic model discovery fallback if all static models failed (and auth is valid)
+  if (!authFailed) {
+    const dynamicModels = await fetchAvailableChatModels(apiKey);
+    for (const targetModel of dynamicModels) {
+      if (modelsToTry.includes(targetModel)) continue;
+      const content = await tryModel(targetModel);
+      if (content) return content;
     }
   }
 
