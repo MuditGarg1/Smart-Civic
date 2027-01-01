@@ -560,7 +560,7 @@ const getHeatmapData = async (req, res, next) => {
 // @route GET /api/complaints/nearby
 const getNearbyComplaints = async (req, res, next) => {
   try {
-    const { lat, lng, radius = 0.5, category } = req.query;
+    const { lat, lng, radius = 0.1, category } = req.query;
     if (!lat || !lng) return res.status(400).json({ success: false, message: 'lat and lng required' });
 
     const latDelta = Number(radius) / 111;
