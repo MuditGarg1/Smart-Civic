@@ -49,17 +49,21 @@ const autoFillCategory = async (req, res, next) => {
 // @route POST /api/ai/chat
 const chatWithAssistant = async (req, res, next) => {
   try {
-    const { message } = req.body;
-    if (!message) {
+    const { message, history } = req.body;
+    if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Message is required' });
     }
 
-    const { answer, citations } = await askCivicAssistant(message);
+    const { answer, citations, provider } = await askCivicAssistant(message.trim(), {
+      user: req.user,
+      history: Array.isArray(history) ? history : []
+    });
 
     res.json({
       success: true,
       reply: answer,
-      citations
+      citations,
+      provider
     });
   } catch (err) {
     next(err);

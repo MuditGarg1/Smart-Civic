@@ -111,7 +111,6 @@ class ErrorBoundary extends Component {
 export default function App() {
   return (
     <ErrorBoundary>
-      <Chatbot />
       <Routes>
         {/* Public Routes */}
       <Route path="/login" element={<LoginPage />} />

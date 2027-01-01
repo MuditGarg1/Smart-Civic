@@ -1,19 +1,20 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const pdfParse = require('pdf-parse');
 const { RecursiveCharacterTextSplitter } = require('@langchain/textsplitters');
 const { FaissStore } = require('@langchain/community/vectorstores/faiss');
 const { HuggingFaceTransformersEmbeddings } = require('@langchain/community/embeddings/huggingface_transformers');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { callHuggingFaceChat, isHuggingFaceConfigured } = require('./huggingface.service');
 const { callGroqChat, isGroqConfigured } = require('./groq.service');
+const Complaint = require('../models/Complaint');
+const Department = require('../models/Department');
 
 const PDF_DIR = path.join(__dirname, '../data/policies');
 const RAG_VECTOR_STORE_PATH = path.join(__dirname, '../vectorstore/rag');
 
 let embeddings;
 let vectorStore;
-let genAI;
 
 // ─── Response Cache (in-memory, persists for session) ─────────────────────────
 const responseCache = new Map();
@@ -33,45 +34,11 @@ const setCache = (key, value) => {
   responseCache.set(key, { value, timestamp: Date.now() });
 };
 
-// ─── Rate Limit Tracker ────────────────────────────────────────────────────────
-let lastApiCallTime = 0;
-let consecutiveErrors = 0;
-const MIN_CALL_INTERVAL_MS = 3000; // wait at least 3s between API calls
-
-const canCallApi = () => {
-  if (consecutiveErrors >= 3) return false; // circuit breaker
-  const now = Date.now();
-  return (now - lastApiCallTime) >= MIN_CALL_INTERVAL_MS;
-};
-
-const trackApiSuccess = () => {
-  lastApiCallTime = Date.now();
-  consecutiveErrors = 0;
-};
-
-const trackApiError = () => {
-  lastApiCallTime = Date.now();
-  consecutiveErrors++;
-  if (consecutiveErrors >= 3) {
-    console.warn('⚠️  Gemini API circuit breaker tripped. Cooling down for 60s...');
-    setTimeout(() => { consecutiveErrors = 0; }, 60 * 1000);
-  }
-};
-
 // ─── Initialize AI Providers ───────────────────────────────────────────────────
 if (isHuggingFaceConfigured()) {
   console.log('✅ Hugging Face AI initialized for RAG service (Free Serverless).');
 } else {
   console.log('ℹ️  HF_TOKEN not set. Set HF_TOKEN in server/.env for free Hugging Face AI chat.');
-}
-
-if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_api_key_here') {
-  try {
-    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    console.log('✅ Gemini AI initialized as secondary backup provider.');
-  } catch (e) {
-    console.warn('⚠️  Could not initialize Gemini:', e.message);
-  }
 }
 
 // ─── Built-in Knowledge Base ───────────────────────────────────────────────────
@@ -107,7 +74,7 @@ const KNOWLEDGE_BASE = {
     complaint_id: 'Every complaint gets a unique ID in the format CMP-YYYY-XXXXXX (e.g., CMP-2026-000001). Use this ID to track your complaint or reference it in communications.',
     notification: 'SmartCivic sends you real-time notifications whenever your complaint status changes, when an officer is assigned, when it is resolved, and when it is escalated.',
     rating: 'After resolution, you rate the service on a 1-5 star scale. This rating affects the officer\'s performance metrics and department analytics.',
-    ai_classify: 'SmartCivic uses **AI auto-classification** powered by Google Gemini. When you describe an issue, our AI:\n1. Reads your title and description\n2. Predicts the best category (Road, Water, Electricity etc.)\n3. Predicts the sub-category (e.g., Pothole, Water Leakage)\n4. Routes the complaint to the right department\n\nThis works even offline using a rule-based engine. You can always override the AI prediction manually.',
+    ai_classify: 'SmartCivic uses **AI auto-classification** powered by Groq & HuggingFace models. When you describe an issue, our AI:\n1. Reads your title and description\n2. Predicts the best category (Road, Water, Electricity etc.)\n3. Predicts the sub-category (e.g., Pothole, Water Leakage)\n4. Routes the complaint to the right department\n\nThis works even offline using a rule-based engine. You can always override the AI prediction manually.',
     map: 'The **GIS Live Map** shows all complaints pinned on an interactive map. You can filter by category, status, or priority. Each marker shows a popup with complaint details. It uses OpenStreetMap and Leaflet.js.',
     gis: 'The **GIS Live Map** shows all complaints pinned on an interactive map. You can filter by category, status, or priority. Each marker shows a popup with complaint details. It uses OpenStreetMap and Leaflet.js.',
     support: 'You can **support** a complaint by clicking the thumbs-up button. Each support vote increases the complaint priority. Complaints with high support count are shown in the Trending tab and get resolved faster.',
@@ -283,32 +250,85 @@ const buildRagStore = async () => {
   }
 };
 
+// ─── Live Database Context Builder ────────────────────────────────────────────
+const buildUserContext = async (query, user) => {
+  if (mongoose.connection.readyState !== 1) return '';
+
+  const parts = [];
+  try {
+    // 1. Specific complaint ID lookup if mentioned (e.g. CMP-2026-000001)
+    const idMatch = query.match(/CMP-\d{4}-\d+/i);
+    if (idMatch) {
+      const ticketId = idMatch[0].toUpperCase();
+      const ticket = await Complaint.findOne({ complaintId: ticketId })
+        .populate('department', 'name code')
+        .populate('assignedOfficer', 'name')
+        .lean();
+
+      if (ticket) {
+        const canView =
+          !user ||
+          user.role === 'super_admin' ||
+          user.role === 'dept_admin' ||
+          (user.role === 'officer' && ticket.assignedOfficer?._id?.toString() === user._id?.toString()) ||
+          (user.role === 'citizen' && ticket.citizen?.toString() === user._id?.toString());
+
+        if (canView) {
+          parts.push(
+            `Looked-up Ticket ${ticket.complaintId}: "${ticket.title}" | Category: ${ticket.category} | Status: ${ticket.status} | Priority: ${ticket.priority} | Dept: ${ticket.department?.name || 'Unassigned'} | Officer: ${ticket.assignedOfficer?.name || 'Unassigned'} | Area: ${ticket.location?.area || 'N/A'}, ${ticket.location?.city || ''} | Support Votes: ${ticket.supportCount || 0}`
+          );
+        }
+      } else {
+        parts.push(`Ticket ${ticketId} was not found in the database.`);
+      }
+    }
+
+    // 2. Logged-in user summary & recent complaints
+    if (user) {
+      parts.push(`Current User: ${user.name} (Role: ${user.role})`);
+
+      const filter = {};
+      if (user.role === 'citizen') filter.citizen = user._id;
+      else if (user.role === 'officer') filter.assignedOfficer = user._id;
+      else if (user.role === 'dept_admin') filter.department = user.department?._id || user.department;
+
+      const recent = await Complaint.find(filter)
+        .select('complaintId title category status priority createdAt')
+        .populate('department', 'name')
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean();
+
+      if (recent.length > 0) {
+        const list = recent
+          .map(c => `- ${c.complaintId}: "${c.title}" [${c.status}, priority: ${c.priority}, dept: ${c.department?.name || 'Routing'}]`)
+          .join('\n');
+        parts.push(`User's Recent Complaints (${recent.length} shown):\n${list}`);
+      } else if (user.role === 'citizen') {
+        parts.push('This citizen has not submitted any complaints yet.');
+      }
+    }
+
+    // 3. Active departments from DB
+    const depts = await Department.find({ isActive: true }).select('name code fullName contactPhone').lean();
+    if (depts.length > 0) {
+      parts.push(
+        `Active Departments:\n${depts.map(d => `- ${d.name} (${d.code}): ${d.fullName}${d.contactPhone ? ` | Helpline: ${d.contactPhone}` : ''}`).join('\n')}`
+      );
+    }
+  } catch (err) {
+    console.warn('Could not build live DB context:', err.message);
+  }
+
+  return parts.join('\n\n');
+};
+
 // ─── Main Chatbot Function ─────────────────────────────────────────────────────
-const askCivicAssistant = async (query) => {
-  const cacheKey = query.trim().toLowerCase();
-
-  // 1. Check cache first (free, instant)
-  const cached = getCached(cacheKey);
-  if (cached) {
-    console.log('📦 Serving chatbot response from cache');
-    return cached;
-  }
-
-  // 2. Try smart keyword matching (free, instant)
-  const keywordAnswer = answerFromKnowledge(query);
-  if (keywordAnswer) {
-    console.log('🔑 Serving chatbot response from keyword match');
-    const result = { answer: keywordAnswer, citations: [], source: 'knowledge_base' };
-    setCache(cacheKey, result);
-    return result;
-  }
-
-  // 3. Check available AI providers
+const askCivicAssistant = async (query, { user = null, history = [] } = {}) => {
   const groqReady = isGroqConfigured();
   const hfReady = isHuggingFaceConfigured();
-  const geminiReady = Boolean(genAI);
 
-  // 4. Retrieve RAG context from Vector Store (FAISS) & Knowledge Base
+  // 1. Retrieve RAG context from Vector Store (FAISS) & Knowledge Base
   let contextTexts = Object.values(KNOWLEDGE_BASE).map(cat => Object.values(cat).join('\n')).join('\n\n');
   const citations = [];
 
@@ -329,87 +349,81 @@ const askCivicAssistant = async (query) => {
     }
   }
 
-  const systemPrompt = `You are a helpful and polite Civic Assistant for SmartCivic, an Indian municipal complaint management platform.
-Answer the citizen's question clearly, intelligently, and concisely using the knowledge base below.
-If the answer cannot be determined from the knowledge base, provide helpful guidance on how they can submit or track their civic complaint on SmartCivic.
-Use bullet points where appropriate to make steps easy to follow.
+  // 2. Gather live user/ticket/department context from MongoDB
+  const liveContext = await buildUserContext(query, user);
 
-Knowledge Base:
+  const systemPrompt = `You are SmartCivic's interactive Civic Assistant — a helpful, empathetic, conversational AI for an Indian municipal grievance redressal platform.
+
+Your job is to genuinely converse with the user, understand their specific situation, and assist them step-by-step:
+- Answer questions naturally in your own words based on the context below — do NOT sound robotic or paste canned templates unless they ask for a summary list.
+- If the user's issue is unclear or missing details (like location/severity/type of problem), ask 1–2 short, helpful clarifying questions.
+- If the user wants to file a complaint, offer to help them draft a clear title and description, tell them which department will handle it, and guide them to "Report Issue" on their dashboard.
+- If the user asks about their own complaints or a specific ticket ID (e.g., CMP-2026-...), use the Live Platform Context below to give accurate status, priority, and next steps.
+- Remember the ongoing conversation history and refer back to it naturally.
+- Keep responses concise, well-formatted with bullet points when helpful, and friendly.
+
+${liveContext ? `Live Platform Context:\n${liveContext}\n\n` : ''}Reference Knowledge Base & Policy Docs:
 ${contextTexts}`;
 
-  // 5. Try Groq AI first (Ultra-fast, Llama 3.3 70B, 100% free with 14,400 req/day)
+  // 3. Try Groq AI first (Llama 3.3 70B — primary generative conversational model)
   if (groqReady) {
     try {
       console.log('🤖 Sending query to Groq AI (Llama 3.3)...');
       const groqReply = await callGroqChat({
         systemPrompt,
         userPrompt: query,
-        maxTokens: 600,
-        temperature: 0.3
+        history,
+        maxTokens: 700,
+        temperature: 0.5
       });
 
       if (groqReply) {
-        const response = { answer: groqReply, citations, provider: 'groq' };
-        setCache(cacheKey, response);
-        return response;
+        return { answer: groqReply, citations, provider: 'groq' };
       }
     } catch (groqErr) {
-      console.warn('⚠️ Groq AI query failed, falling back to other providers:', groqErr.message);
+      console.warn('⚠️ Groq AI query failed, falling back:', groqErr.message);
     }
   }
 
-  // 6. Try Hugging Face (Free tier)
+  // 4. Try Hugging Face (secondary generative fallback)
   if (hfReady) {
     try {
       console.log('🤖 Sending query to Hugging Face chat model...');
       const hfReply = await callHuggingFaceChat({
         systemPrompt,
         userPrompt: query,
-        maxTokens: 500,
-        temperature: 0.3
+        history,
+        maxTokens: 600,
+        temperature: 0.5
       });
 
       if (hfReply) {
-        const response = { answer: hfReply, citations, provider: 'huggingface' };
-        setCache(cacheKey, response);
-        return response;
+        return { answer: hfReply, citations, provider: 'huggingface' };
       }
     } catch (hfErr) {
-      console.warn('⚠️ Hugging Face query failed, trying secondary options:', hfErr.message);
+      console.warn('⚠️ Hugging Face query failed, falling back to offline KB:', hfErr.message);
     }
   }
 
-  // 7. Try Gemini as fallback if available and within rate limits
-  if (geminiReady && canCallApi()) {
-    try {
-      console.log('🤖 Sending query to Gemini (secondary)...');
-      const prompt = `${systemPrompt}\n\nUser Question: ${query}\n\nProvide a clear, helpful answer:`;
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      const result = await model.generateContent(prompt);
-      const text = result.response.text();
-
-      trackApiSuccess();
-      const response = { answer: text, citations, provider: 'gemini' };
-      setCache(cacheKey, response);
-      return response;
-    } catch (geminiError) {
-      trackApiError();
-      console.warn('⚠️ Gemini API error:', geminiError.message);
-    }
+  // 5. Keyword Knowledge Base fallback (only when LLM providers are unavailable/offline)
+  const keywordAnswer = answerFromKnowledge(query);
+  if (keywordAnswer) {
+    console.log('🔑 Serving fallback response from keyword match (LLM unavailable)');
+    return { answer: keywordAnswer, citations, provider: 'knowledge_base' };
   }
 
-  // 7. Offline Knowledge Base fallback (Always works, never crashes)
-  console.log('ℹ️  Serving response from fallback civic knowledge base');
+  // 6. Final Offline fallback
+  console.log('ℹ️  Serving response from offline civic knowledge base');
   return {
-    answer: `SmartCivic handles civic complaints across municipal departments:\n\n` +
+    answer: `I'm currently in offline mode, so I can't generate a custom response right now. Here are quick civic helplines and options:\n\n` +
       `• **Roads & Potholes**: PWD (1800-11-4565)\n` +
       `• **Water & Sewage**: Jal Board (1916)\n` +
       `• **Electricity & Street Lights**: DISCOM (19123)\n` +
       `• **Garbage & Sanitation**: Sanitation Wing (1533)\n` +
       `• **Drainage & Floods**: Storm Water Dept (1800-11-3399)\n\n` +
-      `You can report issues or track existing tickets directly from your SmartCivic dashboard.`,
+      `You can also report or track complaints directly from your SmartCivic dashboard.`,
     citations: [],
-    source: 'offline_knowledge'
+    provider: 'offline_knowledge'
   };
 };
 

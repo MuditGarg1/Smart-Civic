@@ -41,9 +41,10 @@ const getHfToken = () => {
 const callHuggingFaceChat = async ({
   systemPrompt,
   userPrompt,
+  history = [],
   model = null,
   maxTokens = 600,
-  temperature = 0.3
+  temperature = 0.5
 }) => {
   const token = getHfToken();
   if (!token) return null;
@@ -52,6 +53,13 @@ const callHuggingFaceChat = async ({
     model || process.env.HF_MODEL,
     ...DEFAULT_MODELS
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+  const sanitizedHistory = Array.isArray(history)
+    ? history
+        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-10)
+        .map(m => ({ role: m.role, content: m.content.trim() }))
+    : [];
 
   let lastError = null;
 
@@ -70,6 +78,7 @@ const callHuggingFaceChat = async ({
           model: targetModel,
           messages: [
             ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            ...sanitizedHistory,
             { role: 'user', content: userPrompt }
           ],
           max_tokens: maxTokens,

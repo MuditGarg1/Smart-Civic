@@ -18,39 +18,42 @@ function renderMarkdown(text) {
   return lines.map((line, i) => {
     if (!line) return <div key={i} className="h-2" />;
 
-    // Bold **text**
-    const parts = line.split(/\*\*(.*?)\*\*/g);
-    const renderParts = (rawParts) =>
-      rawParts.map((p, j) =>
-        j % 2 === 1
-          ? <strong key={j} className="font-bold text-white">{p}</strong>
-          : p
-      );
+    // Bold **text** and inline code `code`
+    const renderParts = (textSegment) => {
+      const tokens = textSegment.split(/(\*\*.*?\*\*|`.*?`)/g);
+      return tokens.map((token, j) => {
+        if (token.startsWith('**') && token.endsWith('**')) {
+          return <strong key={j} className="font-bold text-white">{token.slice(2, -2)}</strong>;
+        }
+        if (token.startsWith('`') && token.endsWith('`')) {
+          return <code key={j} className="px-1.5 py-0.5 rounded bg-slate-700/80 text-cyan-300 text-xs font-mono">{token.slice(1, -1)}</code>;
+        }
+        return token;
+      });
+    };
 
     const trimmed = line.trim();
     // Bullet points (•, -, *)
     if (trimmed.startsWith('•') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.replace(/^[•\-\*]\s*/, '');
-      const contentParts = content.split(/\*\*(.*?)\*\*/g);
       return (
         <div key={i} className="flex gap-2 mt-1">
           <span className="shrink-0 text-primary-300 mt-0.5 text-xs">▸</span>
-          <span className="text-sm">{renderParts(contentParts)}</span>
+          <span className="text-sm">{renderParts(content)}</span>
         </div>
       );
     }
     // Numbered list
     const numMatch = trimmed.match(/^(\d+)\.\s+(.*)/);
     if (numMatch) {
-      const contentParts = numMatch[2].split(/\*\*(.*?)\*\*/g);
       return (
         <div key={i} className="flex gap-2 mt-1">
           <span className="shrink-0 text-primary-300 font-bold text-xs mt-0.5 w-4">{numMatch[1]}.</span>
-          <span className="text-sm">{renderParts(contentParts)}</span>
+          <span className="text-sm">{renderParts(numMatch[2])}</span>
         </div>
       );
     }
-    return <p key={i} className="text-sm mt-1">{renderParts(parts)}</p>;
+    return <p key={i} className="text-sm mt-1">{renderParts(line)}</p>;
   });
 }
 
@@ -128,6 +131,7 @@ export default function Chatbot() {
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [aiStatus, setAiStatus] = useState('Interactive AI · RAG Active');
   const endOfMessagesRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -147,13 +151,22 @@ export default function Chatbot() {
     const trimmed = text.trim();
     if (!trimmed || isLoading) return;
 
+    const history = messages
+      .filter(m => m.id !== 'welcome' && m.id !== 'welcome-reset')
+      .slice(-10)
+      .map(m => ({ role: m.role, content: m.text }));
+
     const userMessage = { id: Date.now().toString(), role: 'user', text: trimmed };
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
 
     try {
-      const { data } = await api.post('/ai/chat', { message: trimmed });
+      const { data } = await api.post('/ai/chat', { message: trimmed, history });
+      if (data.provider === 'groq') setAiStatus('Groq AI · Interactive Assistant');
+      else if (data.provider === 'huggingface') setAiStatus('HuggingFace AI · Interactive');
+      else if (data.provider) setAiStatus('Offline Knowledge Base');
+
       setMessages(prev => [
         ...prev,
         {
@@ -240,7 +253,7 @@ export default function Chatbot() {
                   {!isMinimized && (
                     <div className="flex items-center gap-1">
                       <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
-                      <span className="text-white/70 text-[10px]">Online · Offline Knowledge Base Active</span>
+                      <span className="text-white/70 text-[10px]">{aiStatus}</span>
                     </div>
                   )}
                 </div>

@@ -39,9 +39,10 @@ const getGroqKey = () => process.env.GROQ_API_KEY || null;
 const callGroqChat = async ({
   systemPrompt,
   userPrompt,
+  history = [],
   model = null,
   maxTokens = 600,
-  temperature = 0.4
+  temperature = 0.5
 }) => {
   const apiKey = getGroqKey();
   if (!apiKey) return null;
@@ -50,6 +51,13 @@ const callGroqChat = async ({
     model || process.env.GROQ_MODEL,
     ...GROQ_MODELS
   ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
+
+  const sanitizedHistory = Array.isArray(history)
+    ? history
+        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+        .slice(-10)
+        .map(m => ({ role: m.role, content: m.content.trim() }))
+    : [];
 
   let lastError = null;
 
@@ -68,6 +76,7 @@ const callGroqChat = async ({
           model: targetModel,
           messages: [
             ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            ...sanitizedHistory,
             { role: 'user', content: userPrompt }
           ],
           max_tokens: maxTokens,

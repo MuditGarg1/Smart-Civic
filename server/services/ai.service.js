@@ -1,4 +1,3 @@
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Department = require('../models/Department');
 const Complaint = require('../models/Complaint');
 const { FaissStore } = require('@langchain/community/vectorstores/faiss');
@@ -13,17 +12,6 @@ const aiCache = new Map();
 const CACHE_TTL = 15 * 60 * 1000; // 15 minutes
 const getCached = (k) => { const e = aiCache.get(k); if (!e || Date.now() - e.t > CACHE_TTL) { aiCache.delete(k); return null; } return e.v; };
 const setCache = (k, v) => aiCache.set(k, { v, t: Date.now() });
-
-// ─── Rate Limiter ──────────────────────────────────────────────────────────────
-let lastCall = 0; let errCount = 0;
-const canCall = () => errCount < 3 && (Date.now() - lastCall) > 3000;
-const onSuccess = () => { lastCall = Date.now(); errCount = 0; };
-const onError = () => { lastCall = Date.now(); errCount++; if (errCount >= 3) setTimeout(() => errCount = 0, 60000); };
-
-let genAI;
-if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your_api_key_here') {
-  genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-}
 
 const VECTOR_STORE_PATH = path.join(__dirname, '../vectorstore/complaints');
 let embeddings;
@@ -119,7 +107,7 @@ const ruleBasedPredictCategory = (title = '', description = '') => {
 };
 
 /**
- * Classify and summarize a complaint (HF Free Model -> Gemini -> Rule-based Fallback)
+ * Classify and summarize a complaint (HF Free Model -> Rule-based Fallback)
  */
 const classifyAndSummarizeComplaint = async (title, description) => {
   const cacheKey = `classify:${title}:${description}`.substring(0, 120);
@@ -178,36 +166,7 @@ Output only JSON without backticks.`;
     }
   }
 
-  // 2. Try Gemini
-  if (genAI && canCall()) {
-    try {
-      console.log('🤖 Classifying complaint with Gemini...');
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      const result = await model.generateContent(prompt);
-      let text = result.response.text().trim();
-      
-      if (text.startsWith('```json')) text = text.slice(7);
-      if (text.startsWith('```')) text = text.slice(3);
-      if (text.endsWith('```')) text = text.slice(0, -3);
-
-      const parsed = JSON.parse(text);
-      let predictedDepartment = null;
-      if (parsed.departmentCode) {
-        const dept = departments.find(d => d.code === parsed.departmentCode);
-        if (dept) predictedDepartment = dept._id;
-      }
-
-      const response = { predictedDepartment, aiSummary: parsed.summary };
-      onSuccess();
-      setCache(cacheKey, response);
-      return response;
-    } catch (geminiErr) {
-      onError();
-      console.warn('Gemini classify failed:', geminiErr.message);
-    }
-  }
-
-  // 3. Smart Rule-based Fallback
+  // 2. Smart Rule-based Fallback
   const rulePrediction = ruleBasedPredictCategory(title, description);
   let predictedDepartment = null;
   if (rulePrediction?.category) {
@@ -287,29 +246,7 @@ Return JSON only:
     }
   }
 
-  // 3. Try Gemini
-  if (genAI && canCall()) {
-    try {
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-      const result = await model.generateContent(prompt);
-      let text = result.response.text().trim();
-      
-      if (text.startsWith('```json')) text = text.slice(7);
-      if (text.startsWith('```')) text = text.slice(3);
-      if (text.endsWith('```')) text = text.slice(0, -3);
-
-      const parsed = JSON.parse(text);
-      const response = { category: parsed.category, subCategory: parsed.subCategory };
-      onSuccess();
-      setCache(cacheKey, response);
-      return response;
-    } catch (geminiErr) {
-      onError();
-      console.warn('Gemini category prediction failed:', geminiErr.message);
-    }
-  }
-
-  // 4. Default fallback
+  // 3. Default fallback
   const fallback = { category: 'Others', subCategory: 'Others' };
   setCache(cacheKey, fallback);
   return fallback;
