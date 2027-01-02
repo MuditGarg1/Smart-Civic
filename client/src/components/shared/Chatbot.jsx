@@ -33,6 +33,11 @@ function renderMarkdown(text) {
     };
 
     const trimmed = line.trim();
+    // Headings (###, ##, #)
+    const headingMatch = trimmed.match(/^#{1,3}\s+(.*)/);
+    if (headingMatch) {
+      return <p key={i} className="text-sm font-bold text-white mt-2 mb-0.5">{renderParts(headingMatch[1])}</p>;
+    }
     // Bullet points (•, -, *)
     if (trimmed.startsWith('•') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.replace(/^[•\-\*]\s*/, '');

@@ -56,28 +56,28 @@ const KNOWLEDGE_BASE = {
     others: 'For issues not covered by specific departments, contact CPGRAMS Grievance Cell. Helpline: 1800-11-0001',
   },
   process: {
-    submit: 'To submit a complaint: 1) Click "Report Issue" from your dashboard. 2) Describe the issue with title and description. 3) Upload a photo as proof. 4) Pin the location on the map. 5) Our AI will auto-classify the department. 6) Review and submit!',
-    track: 'To track your complaint: Go to "My Complaints" from the sidebar. Each complaint shows its current status and a full timeline. You also receive real-time notifications at every status change.',
-    escalate: 'Complaints auto-escalate if not addressed within SLA. Level 1 (after SLA breach): Escalated to Department Supervisor. Level 2 (after 7 days): Escalated to Municipal Commissioner. You can view escalation status in the complaint detail page.',
-    resolve: 'When an officer marks your complaint as resolved, you get a notification. Review the proof photos uploaded by the officer. If satisfied, click "Verify & Close" and rate the service 1-5 stars. If not satisfied, click "Reject Resolution" and it will be reopened with higher priority.',
-    duplicate: 'If someone already reported the same issue, SmartCivic will show it during submission. Instead of filing a duplicate, click "I face this too" to add your vote. This increases the complaint priority and aggregates support count.',
+    submit: 'To submit a complaint (4-step form): 1) Click "Report Issue" (or "Report New Issue") from your dashboard. 2) Step 1 (Issue Details): Enter title, description, optional contact phone, and upload at least 1 photo. 3) Step 2 (Set Location): Capture GPS or click on the Leaflet map to pin the location (auto-fills area, city, state, pincode). 4) Step 3 (Classification): AI auto-predicts the category and sub-category (you can override manually) and checks for similar existing complaints. 5) Step 4 (Review & Submit): Review details and submit to auto-route to the right department.',
+    track: 'To track your complaint: Go to "My Complaints" from the sidebar and click any complaint to view its Status Pipeline (Submitted → Under Review → Assigned → Inspection Scheduled → Work In Progress → Resolved → Closed) and full timeline. You also receive real-time in-app notifications at every status change.',
+    escalate: 'Complaints auto-escalate automatically (there is NO manual Escalate button and NO citizen comment thread). A background cron job checks every 2 hours: Level 1 (after 3 days in pending/assigned_dept): Escalated to Department Admin. Level 2 (after 7 days unresolved): Escalated to Super Admin, status set to "escalated", priority raised to "high". Level 3 (after 15 days): Marked Level 3 and priority raised to "critical". Citizens can also boost priority faster via community Support upvotes (10+ votes → High, 20+ → Medium from Low, 50+ votes → Critical) or call the department helpline with their CMP-YYYY-XXXXXX ID.',
+    resolve: 'When an officer marks your complaint as resolved (with completion proof photos), you get a notification. Open the complaint detail page, review the Resolution Proof photos, select a 1–5 star rating, enter your feedback/remarks, and click "Verify & Rate Resolution" to close the ticket. (Note: there is no "Reject Resolution" button in the citizen panel; if an issue persists, you can mention it in your feedback or report a new follow-up issue.)',
+    duplicate: 'During Step 3 of filing a complaint, SmartCivic runs FAISS semantic similarity search on your title and description. If similar complaints exist, it shows them so you can upvote an existing ticket instead of creating a duplicate—or you can still proceed to submit if your issue is a separate problem.',
   },
   sla: {
-    critical: 'Critical priority (safety risk): Work must begin within 24 hours, resolve within 3 days.',
-    high: 'High priority: Must start within 48 hours, resolve within 7 days.',
-    medium: 'Medium priority: Must respond within 5 days, resolve within 14 days.',
-    low: 'Low priority: Must respond within 7 days, resolve within 21 days.',
-    general: 'SLA (Service Level Agreement) timelines: Critical=3 days, High=7 days, Medium=14 days, Low=21 days. Auto-escalation happens if these deadlines are missed.',
+    critical: 'Critical priority (safety risk): Target response within 24 hours, resolution within 3 days.',
+    high: 'High priority: Target start within 48 hours, resolution within 7 days.',
+    medium: 'Medium priority: Target response within 5 days, resolution within 14 days.',
+    low: 'Low priority: Target response within 7 days, resolution within 21 days.',
+    general: 'SLA target timelines: Critical=3 days, High=7 days, Medium=14 days, Low=21 days. Additionally, automated cron escalation triggers at 3 days (Level 1 → Dept Admin), 7 days (Level 2 → Super Admin, High priority), and 15 days (Level 3 → Critical).',
   },
   general: {
-    login: 'You can login to SmartCivic using your registered email and password. Demo accounts are available on the login page for testing all roles (citizen, officer, dept admin, super admin). Password for demo accounts: Admin@123',
-    complaint_id: 'Every complaint gets a unique ID in the format CMP-YYYY-XXXXXX (e.g., CMP-2026-000001). Use this ID to track your complaint or reference it in communications.',
-    notification: 'SmartCivic sends you real-time notifications whenever your complaint status changes, when an officer is assigned, when it is resolved, and when it is escalated.',
-    rating: 'After resolution, you rate the service on a 1-5 star scale. This rating affects the officer\'s performance metrics and department analytics.',
-    ai_classify: 'SmartCivic uses **AI auto-classification** powered by Groq & HuggingFace models. When you describe an issue, our AI:\n1. Reads your title and description\n2. Predicts the best category (Road, Water, Electricity etc.)\n3. Predicts the sub-category (e.g., Pothole, Water Leakage)\n4. Routes the complaint to the right department\n\nThis works even offline using a rule-based engine. You can always override the AI prediction manually.',
-    map: 'The **GIS Live Map** shows all complaints pinned on an interactive map. You can filter by category, status, or priority. Each marker shows a popup with complaint details. It uses OpenStreetMap and Leaflet.js.',
-    gis: 'The **GIS Live Map** shows all complaints pinned on an interactive map. You can filter by category, status, or priority. Each marker shows a popup with complaint details. It uses OpenStreetMap and Leaflet.js.',
-    support: 'You can **support** a complaint by clicking the thumbs-up button. Each support vote increases the complaint priority. Complaints with high support count are shown in the Trending tab and get resolved faster.',
+    login: 'You can login to SmartCivic using your registered email and password. Demo accounts are available on the login page for testing all 4 roles (Citizen, Field Officer, Dept Admin, Super Admin) with password: Admin@123.',
+    complaint_id: 'Every complaint gets a unique ID in the format CMP-YYYY-XXXXXX (e.g., CMP-2026-000001). Use this ID to search, track, or reference your complaint.',
+    notification: 'SmartCivic sends real-time in-app notifications (via the notification bell) whenever your complaint status changes, an officer is assigned, it is resolved, or it is escalated.',
+    rating: 'After an officer marks a complaint Resolved, the citizen rates the service 1–5 stars and submits feedback via "Verify & Rate Resolution". This updates the officer\'s average rating and analytics.',
+    ai_classify: 'SmartCivic uses **AI auto-classification** powered by Groq / HuggingFace models (with an instant offline rule-based fallback). When you describe an issue, it:\n1. Predicts the best category (Road, Water, Electricity, etc.) and sub-category\n2. Auto-routes the complaint to the right department\n3. Generates a concise AI summary\n\nYou can always override the AI category manually before submitting.',
+    map: 'The **GIS Live Map** (`/gis-map`) displays all active complaints on an interactive OpenStreetMap/Leaflet map with marker clustering, a **Heatmap View** toggle, a **Show/Hide Resolved Issues** toggle, **Map / Feed / Trending** tabs, and filters for Search (ID, Area, Pincode), Status, and Date Range.',
+    gis: 'The **GIS Live Map** (`/gis-map`) displays all active complaints on an interactive OpenStreetMap/Leaflet map with marker clustering, a **Heatmap View** toggle, a **Show/Hide Resolved Issues** toggle, **Map / Feed / Trending** tabs, and filters for Search (ID, Area, Pincode), Status, and Date Range.',
+    support: 'Any authenticated user can **Support (upvote)** a complaint using the thumbs-up button. Crossing vote thresholds automatically boosts priority (20+ votes moves Low → Medium, 10+ moves Medium → High, 50+ moves to Critical) and surfaces it in the Trending tab.',
   }
 };
 
@@ -357,7 +357,7 @@ const askCivicAssistant = async (query, { user = null, history = [] } = {}) => {
 Domain & Guardrails (STRICT):
 - ONLY answer questions related to SmartCivic, civic/municipal problems (roads, potholes, water supply/water pressure, electricity, sanitation, drainage, parks, traffic, public infrastructure), filing/tracking/escalating complaints, SLA timelines, departments, and helplines.
 - If the user asks about ANYTHING off-topic (e.g., travel routes between cities, personal/mental stress or "handling pressure", general knowledge, coding, entertainment, etc.), DO NOT answer the off-topic question. Politely decline in 1–2 sentences and redirect them to how you can help with civic issues on SmartCivic. (If a word like "pressure" is ambiguous, you may briefly ask if they are facing a *water pressure* issue to report.)
-- Never invent complaint statuses, ticket IDs, or helpline numbers outside the provided context.
+- Never invent UI buttons, features, complaint statuses, ticket IDs, or helpline numbers that are not explicitly mentioned in the context below (for example, do NOT invent a manual "Escalate" button or comment box if not supported).
 
 How to Assist:
 - Converse naturally and professionally in your own words — do not paste robotic canned templates.
