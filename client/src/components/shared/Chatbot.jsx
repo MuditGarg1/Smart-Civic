@@ -13,53 +13,127 @@ const QUICK_PROMPTS = [
 ];
 
 // ─── Simple markdown renderer (no library needed) ──────────────────────────────
+function renderInline(textSegment) {
+  const tokens = textSegment.split(/(\*\*.*?\*\*|`.*?`|\*[^*\n]+?\*)/g);
+  return tokens.map((token, j) => {
+    if (token.startsWith('**') && token.endsWith('**')) {
+      return <strong key={j} className="font-bold text-white">{token.slice(2, -2)}</strong>;
+    }
+    if (token.startsWith('`') && token.endsWith('`')) {
+      return <code key={j} className="px-1.5 py-0.5 rounded bg-slate-700/80 text-cyan-300 text-xs font-mono">{token.slice(1, -1)}</code>;
+    }
+    if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      return <em key={j} className="italic text-slate-100">{token.slice(1, -1)}</em>;
+    }
+    return token;
+  });
+}
+
+function renderCellWithBreaks(cellText) {
+  const segments = cellText.replace(/<\/?(ul|ol)>/gi, '').replace(/<li>/gi, '• ').replace(/<\/li>/gi, '<br/>').split(/<br\s*\/?>/gi);
+  return segments.map((seg, idx) => (
+    <span key={idx}>
+      {renderInline(seg.trim())}
+      {idx < segments.length - 1 && <br />}
+    </span>
+  ));
+}
+
 function renderMarkdown(text) {
   const lines = text.split('\n');
-  return lines.map((line, i) => {
-    if (!line) return <div key={i} className="h-2" />;
+  const elements = [];
+  let i = 0;
 
-    // Bold **text** and inline code `code`
-    const renderParts = (textSegment) => {
-      const tokens = textSegment.split(/(\*\*.*?\*\*|`.*?`)/g);
-      return tokens.map((token, j) => {
-        if (token.startsWith('**') && token.endsWith('**')) {
-          return <strong key={j} className="font-bold text-white">{token.slice(2, -2)}</strong>;
-        }
-        if (token.startsWith('`') && token.endsWith('`')) {
-          return <code key={j} className="px-1.5 py-0.5 rounded bg-slate-700/80 text-cyan-300 text-xs font-mono">{token.slice(1, -1)}</code>;
-        }
-        return token;
-      });
-    };
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
 
-    const trimmed = line.trim();
+    // Markdown table block (header + separator + rows)
+    if (
+      trimmed.startsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|?[\s:-]+\|/.test(lines[i + 1].trim())
+    ) {
+      const parseRow = (row) =>
+        row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+
+      const headers = parseRow(lines[i]);
+      i += 2; // skip header and separator
+      const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+
+      elements.push(
+        <div key={`tbl-${i}`} className="my-2 overflow-x-auto rounded-xl border border-slate-700">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-700/60 text-white">
+                {headers.map((h, hi) => (
+                  <th key={hi} className="px-2.5 py-2 font-bold border-b border-slate-700">{renderCellWithBreaks(h)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri} className="border-b border-slate-700/60 last:border-b-0">
+                  {r.map((cell, ci) => (
+                    <td key={ci} className="px-2.5 py-2 align-top text-slate-200">{renderCellWithBreaks(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
+    if (!trimmed) {
+      elements.push(<div key={i} className="h-2" />);
+      i++;
+      continue;
+    }
+
     // Headings (###, ##, #)
     const headingMatch = trimmed.match(/^#{1,3}\s+(.*)/);
     if (headingMatch) {
-      return <p key={i} className="text-sm font-bold text-white mt-2 mb-0.5">{renderParts(headingMatch[1])}</p>;
+      elements.push(<p key={i} className="text-sm font-bold text-white mt-2 mb-0.5">{renderCellWithBreaks(headingMatch[1])}</p>);
+      i++;
+      continue;
     }
+
     // Bullet points (•, -, *)
     if (trimmed.startsWith('•') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.replace(/^[•\-\*]\s*/, '');
-      return (
+      elements.push(
         <div key={i} className="flex gap-2 mt-1">
           <span className="shrink-0 text-primary-300 mt-0.5 text-xs">▸</span>
-          <span className="text-sm">{renderParts(content)}</span>
+          <span className="text-sm">{renderCellWithBreaks(content)}</span>
         </div>
       );
+      i++;
+      continue;
     }
+
     // Numbered list
     const numMatch = trimmed.match(/^(\d+)\.\s+(.*)/);
     if (numMatch) {
-      return (
+      elements.push(
         <div key={i} className="flex gap-2 mt-1">
           <span className="shrink-0 text-primary-300 font-bold text-xs mt-0.5 w-4">{numMatch[1]}.</span>
-          <span className="text-sm">{renderParts(numMatch[2])}</span>
+          <span className="text-sm">{renderCellWithBreaks(numMatch[2])}</span>
         </div>
       );
+      i++;
+      continue;
     }
-    return <p key={i} className="text-sm mt-1">{renderParts(line)}</p>;
-  });
+
+    elements.push(<p key={i} className="text-sm mt-1">{renderCellWithBreaks(lines[i])}</p>);
+    i++;
+  }
+
+  return elements;
 }
 
 function TypingIndicator() {
